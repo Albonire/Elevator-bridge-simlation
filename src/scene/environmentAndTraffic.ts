@@ -120,8 +120,10 @@ function createSunlitSkyDome(): { mesh: THREE.Mesh; material: THREE.ShaderMateri
         }
 
         float sunAmt = max(dot(dir, sunDir), 0.0);
-        col += vec3(1.0, 0.93, 0.74) * pow(sunAmt, 14.0) * 0.26;
-        col += vec3(1.0, 0.98, 0.90) * pow(sunAmt, 180.0) * 0.85;
+        if (sunAmt > 0.001) {
+          col += vec3(1.0, 0.93, 0.74) * pow(sunAmt, 14.0) * 0.26;
+          col += vec3(1.0, 0.98, 0.90) * pow(sunAmt, 180.0) * 0.85;
+        }
 
         gl_FragColor = vec4(col, 1.0);
       }

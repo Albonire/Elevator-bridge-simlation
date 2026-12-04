@@ -98,8 +98,9 @@ export function applyDepthBoundaryFogToMaterial(
           vec3 cView = normalize( vViewPosition );
           float ndv = abs( dot( cNorm, cView ) );
 
-          // Warm golden sunlit rim glow (signature BotW stylized look)
-          float sunRim = pow( 1.0 - ndv, 2.4 ) * smoothstep( 0.0, 0.55, sunDot );
+          // Warm golden sunlit rim glow (signature BotW stylized look, zero pow(0) UB)
+          float rimBase = max( 0.0, 1.0 - ndv );
+          float sunRim = rimBase * rimBase * smoothstep( 0.0, 0.55, sunDot );
           gl_FragColor.rgb += vec3( 0.22, 0.19, 0.11 ) * sunRim * uContourStrength;
 
           // Soft harmonized colored-ink contour (tinted by surface's own hue, never harsh black CAD lines)
@@ -132,9 +133,12 @@ export function applyDepthBoundaryFogToMaterial(
           float depthFog = smoothstep( fogNear, fogFar, vFogDepth );
           float nx = abs( vFogWorldPos.x ) / max( 1.0, uFogWorldXFar );
           float nz = abs( vFogWorldPos.z ) / max( 1.0, uFogWorldZFar );
-          float edgeMetric = pow( pow( nx, 4.0 ) + pow( nz, 4.0 ), 0.25 );
+          float nx2 = nx * nx;
+          float nz2 = nz * nz;
+          float edgeMetric = sqrt( sqrt( max( 0.0, nx2 * nx2 + nz2 * nz2 ) ) );
           float innerRatio = min( uFogWorldXNear / max( 1.0, uFogWorldXFar ), uFogWorldZNear / max( 1.0, uFogWorldZFar ) );
-          float boundaryFog = pow( smoothstep( innerRatio, 0.98, edgeMetric ), 0.85 );
+          float bf = smoothstep( innerRatio, 0.98, edgeMetric );
+          float boundaryFog = bf * ( 1.15 - 0.15 * bf );
           float fogFactor = clamp( max( depthFog, boundaryFog ), 0.0, 1.0 );
           gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );
         #endif
@@ -144,7 +148,7 @@ export function applyDepthBoundaryFogToMaterial(
 
   const prevCacheKey = mat.customProgramCacheKey?.bind(mat);
   mat.customProgramCacheKey = () =>
-    `${prevCacheKey ? prevCacheKey() : ''}|botw-cel-v4-${isLitMesh ? 'lit' : 'basic'}-${Math.round(contourStrength * 10)}`;
+    `${prevCacheKey ? prevCacheKey() : ''}|botw-cel-v5-${isLitMesh ? 'lit' : 'basic'}-${Math.round(contourStrength * 10)}`;
   mat.needsUpdate = true;
 }
 

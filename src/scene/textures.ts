@@ -916,13 +916,11 @@ export function createBridgeMaterials(
 
   const glassCabin = trackMat(
     new THREE.MeshPhysicalMaterial({
-      color: 0x9ce3ff,
+      color: 0x8ad8ff,
       roughness: 0.08,
-      metalness: 0.1,
-      transmission: isSoftwareGl ? 0 : 0.68,
+      metalness: 0.14,
       transparent: true,
-      opacity: isSoftwareGl ? 0.5 : 1.0,
-      ior: 1.48,
+      opacity: 0.48,
       clearcoat: 1.0,
       depthWrite: false,
     }),
@@ -1033,13 +1031,16 @@ export function createBridgeMaterials(
           float totalFoam = clamp(max(max(shoreFoam, shoreLine2 * 0.58), pierFoam), 0.0, 1.0);
           col = mix(col, uFoamColor, totalFoam * 0.94);
 
-          // Perimeter-only superellipse thick fog wall (crystal clear 0% fog inside map!)
+          // Perimeter-only superellipse thick fog wall (strict GLSL ES safe, zero pow(0) UB)
           float depthFog = smoothstep(uFogNear, uFogFar, vFogDepth);
           float nx = abs(vWorldPos.x) / max(1.0, uFogWorldXFar);
           float nz = abs(vWorldPos.z) / max(1.0, uFogWorldZFar);
-          float edgeMetric = pow(pow(nx, 4.0) + pow(nz, 4.0), 0.25);
+          float nx2 = nx * nx;
+          float nz2 = nz * nz;
+          float edgeMetric = sqrt(sqrt(max(0.0, nx2 * nx2 + nz2 * nz2)));
           float innerRatio = min(uFogWorldXNear / max(1.0, uFogWorldXFar), uFogWorldZNear / max(1.0, uFogWorldZFar));
-          float boundaryFog = pow(smoothstep(innerRatio, 0.98, edgeMetric), 0.85);
+          float bf = smoothstep(innerRatio, 0.98, edgeMetric);
+          float boundaryFog = bf * (1.15 - 0.15 * bf);
           float fogFactor = clamp(max(depthFog, boundaryFog), 0.0, 1.0);
 
           gl_FragColor = vec4(mix(col, uFogColor, fogFactor), 1.0);

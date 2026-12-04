@@ -69,6 +69,7 @@ export function DrawbridgeViewport({
 }: DrawbridgeViewportProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [contextLost, setContextLost] = useState(false);
+  const [webglUnsupported, setWebglUnsupported] = useState(false);
 
   const targetOpenRef = useRef(targetOpen);
   const cameraModeRef = useRef(cameraMode);
@@ -126,25 +127,40 @@ export function DrawbridgeViewport({
 
     const isSoftwareGl = detectSoftwareWebGL();
 
-    const renderer = new THREE.WebGLRenderer({
-      antialias: !isSoftwareGl,
-      powerPreference: 'high-performance',
-    });
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: !isSoftwareGl,
+        powerPreference: 'high-performance',
+      });
+    } catch {
+      try {
+        renderer = new THREE.WebGLRenderer({
+          antialias: false,
+          powerPreference: 'default',
+        });
+      } catch {
+        setWebglUnsupported(true);
+        return;
+      }
+    }
+
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.04;
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 1.5));
+    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.setSize(
       container.clientWidth || window.innerWidth,
       container.clientHeight || window.innerHeight,
     );
     renderer.shadowMap.enabled = !isSoftwareGl;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
 
     const canvas = renderer.domElement;
     canvas.style.display = 'block';
     canvas.style.width = '100%';
     canvas.style.height = '100%';
+    canvas.style.touchAction = 'none';
     container.appendChild(canvas);
 
     const onContextLost = (e: Event) => {
@@ -159,11 +175,16 @@ export function DrawbridgeViewport({
 
     const scene = new THREE.Scene();
 
-    // Studio PBR Environment Map on every device (RoomEnvironment + PMREMGenerator)
-    const pmremGenerator = new THREE.PMREMGenerator(renderer);
-    const envRT = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
-    scene.environment = envRT.texture;
-    pmremGenerator.dispose();
+    // Studio PBR Environment Map with safe fallback for restricted/older GPU drivers
+    let envRT: THREE.WebGLRenderTarget | null = null;
+    try {
+      const pmremGenerator = new THREE.PMREMGenerator(renderer);
+      envRT = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
+      scene.environment = envRT.texture;
+      pmremGenerator.dispose();
+    } catch {
+      envRT = null;
+    }
 
     const camera = new THREE.PerspectiveCamera(
       46,
@@ -209,7 +230,11 @@ export function DrawbridgeViewport({
     audioEngineRef.current = audioEngine;
 
     if (!isSoftwareGl) {
-      renderer.compile(scene, camera);
+      try {
+        renderer.compile(scene, camera);
+      } catch {
+        // Fallback: allow lazy shader compilation on first frame
+      }
     }
 
     const keys: Record<string, boolean> = {};
@@ -437,7 +462,7 @@ export function DrawbridgeViewport({
       audioEngineRef.current = null;
       world.dispose();
       materials.dispose();
-      envRT.dispose();
+      envRT?.dispose();
       renderer.dispose();
       if (canvas.parentElement === container) {
         container.removeChild(canvas);
@@ -450,16 +475,18 @@ export function DrawbridgeViewport({
       <div
         ref={mountRef}
         data-testid="drawbridge-canvas-container"
-        className="w-full h-full"
+        className="w-full h-full touch-none"
         style={{ cursor: cameraMode === 'firstPerson' ? 'grab' : 'default' }}
       />
-      {contextLost && (
+      {(contextLost || webglUnsupported) && (
         <div
           role="alert"
-          className="absolute inset-0 z-30 flex items-center justify-center bg-[#f4f2ec] text-[#171a20]"
+          className="absolute inset-0 z-30 flex items-center justify-center bg-[#f4f2ec] text-[#171a20] p-6 text-center"
         >
-          <p className="text-sm font-medium">
-            El contexto WebGL se ha suspendido temporalmente. Restaurando vista 3D...
+          <p className="text-sm font-medium max-w-md">
+            {webglUnsupported
+              ? 'Tu navegador no tiene WebGL activado. Habilita la aceleración por hardware o prueba con un navegador compatible con WebGL.'
+              : 'El contexto WebGL se ha suspendido temporalmente. Restaurando vista 3D...'}
           </p>
         </div>
       )}
