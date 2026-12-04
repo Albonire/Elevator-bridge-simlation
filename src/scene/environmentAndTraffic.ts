@@ -7,7 +7,7 @@ import {
   computeLodLevel,
   type LodLevel,
 } from '../sim/lodSystem';
-import { addMergedCartoonEdges, applyDepthBoundaryFogToObject } from './fogPipeline';
+import { applyDepthBoundaryFogToObject } from './fogPipeline';
 import type { BridgeMaterialLibrary } from './textures';
 
 export interface VehicleRig {
@@ -726,24 +726,6 @@ function createVehicleRig(
     lodLow.add(lCab);
   }
 
-  // Crisp dark-ink cartoon borders on close & mid vehicle bodies (excluding spinning wheels)
-  const wheelHighSet = new Set<THREE.Object3D>(wheelsHigh);
-  const wheelMedSet = new Set<THREE.Object3D>(wheelsMed);
-  addMergedCartoonEdges(lodHigh, {
-    colorHex: 0x22293a,
-    thresholdAngle: 28,
-    opacity: 0.9,
-    fogCfg: BRIDGE_FOG_CONFIG,
-    exclude: (o) => wheelHighSet.has(o),
-  });
-  addMergedCartoonEdges(lodMed, {
-    colorHex: 0x22293a,
-    thresholdAngle: 28,
-    opacity: 0.84,
-    fogCfg: BRIDGE_FOG_CONFIG,
-    exclude: (o) => wheelMedSet.has(o),
-  });
-
   lodHigh.visible = true;
   lodMed.visible = false;
   lodLow.visible = false;
@@ -1021,14 +1003,6 @@ function buildCargoShip(mats: BridgeMaterialLibrary): BoatRig {
   bowWaveRight.rotation.y = -0.42;
   group.add(bowWaveRight);
 
-  addMergedCartoonEdges(group, {
-    colorHex: 0x22293a,
-    thresholdAngle: 28,
-    opacity: 0.9,
-    fogCfg: BRIDGE_FOG_CONFIG,
-    exclude: (o) => o === radarBar || o === wakeMesh || o === bowWaveLeft || o === bowWaveRight,
-  });
-
   return { group, radarBar, wakeMesh, bowWaveLeft, bowWaveRight };
 }
 
@@ -1123,12 +1097,6 @@ export function buildWorldEnsemble(
     meadow.receiveShadow = true;
     environmentGroup.add(meadow);
   }
-  addMergedCartoonEdges(quayGroup, {
-    colorHex: 0x22293a,
-    thresholdAngle: 30,
-    opacity: 0.86,
-    fogCfg: BRIDGE_FOG_CONFIG,
-  });
   environmentGroup.add(quayGroup);
 
   // 5. Dynamic 3-Tier InstancedMesh Tree LOD Manager (Lush BotW Pines, Meadow Trees, Amber & Cherry Blossoms)

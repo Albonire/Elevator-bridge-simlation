@@ -581,8 +581,8 @@ function createQuayStoneTexture(maxAniso: number): {
   const [cBump, bCtx] = createCanvas(size);
   const rand = makeDeterministicRandom(6129);
 
-  // Deep ink-slate mortar seams between warm sun-baked Hyrule sandstone blocks
-  ctx.fillStyle = '#323c4e';
+  // Warm painted sandstone mortar seams between sun-baked Hyrule stone blocks
+  ctx.fillStyle = '#756856';
   ctx.fillRect(0, 0, size, size);
   bCtx.fillStyle = '#282828';
   bCtx.fillRect(0, 0, size, size);

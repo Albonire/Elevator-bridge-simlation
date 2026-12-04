@@ -31,12 +31,6 @@ export function applyDepthBoundaryFogToMaterial(
     mat instanceof THREE.MeshStandardMaterial || mat instanceof THREE.MeshPhysicalMaterial;
   const contourStrength = isLitMesh ? (options.contourStrength ?? 0.65) : 0;
 
-  if (options.enableEdgeOffset && isLitMesh && !mat.transparent) {
-    mat.polygonOffset = true;
-    mat.polygonOffsetFactor = 1;
-    mat.polygonOffsetUnits = 1;
-  }
-
   const prevCompile = mat.onBeforeCompile;
   mat.onBeforeCompile = (shader, renderer) => {
     if (prevCompile) {
@@ -49,13 +43,14 @@ export function applyDepthBoundaryFogToMaterial(
     shader.uniforms.uFogWorldZFar = { value: cfg.worldZFar };
     shader.uniforms.uContourStrength = { value: contourStrength };
 
-    // Vertex shader: pass world-space XYZ (handling InstancedMesh cleanly)
+    // Vertex shader: pass world-space XYZ and world-space normal (handling InstancedMesh cleanly)
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <fog_pars_vertex>',
         `
         #include <fog_pars_vertex>
         varying vec3 vFogWorldPos;
+        ${isLitMesh ? 'varying vec3 vBotwWorldNormal;' : ''}
         `,
       )
       .replace(
@@ -67,23 +62,50 @@ export function applyDepthBoundaryFogToMaterial(
           fogWp = instanceMatrix * fogWp;
         #endif
         vFogWorldPos = ( modelMatrix * fogWp ).xyz;
+        ${
+          isLitMesh
+            ? `
+        vec3 botwNorm = objectNormal;
+        #ifdef USE_INSTANCING
+          botwNorm = mat3( instanceMatrix ) * botwNorm;
+        #endif
+        vBotwWorldNormal = normalize( mat3( modelMatrix ) * botwNorm );
+        `
+            : ''
+        }
         `,
       );
 
-    // Fragment shader: BotW-style vibrant saturation boost + crisp dark-ink silhouette + perimeter-only fog wall
+    // Fragment shader: cohesive Breath-of-the-Wild cel-shading, warm sunlit rim glow,
+    // harmonized colored-ink cartoon contour, and superellipse boundary-only fog wall
     const contourSnippet = isLitMesh
       ? `
-        // BotW-inspired crisp vibrant saturation boost so colors stay rich & sun-drenched
+        // 1. Breath-of-the-Wild soft stepped cel-shading (warm sunlit band + cool azure shadow band)
+        vec3 wNorm = normalize( vBotwWorldNormal );
+        vec3 sunDir = normalize( vec3( 0.55, 0.68, 0.42 ) );
+        float sunDot = dot( wNorm, sunDir );
+        float celBand = smoothstep( -0.06, 0.14, sunDot );
+        vec3 celTint = mix( vec3( 0.80, 0.87, 0.99 ), vec3( 1.06, 1.03, 0.96 ), celBand );
+        gl_FragColor.rgb *= celTint;
+
+        // 2. Vibrant Hyrule color richness without muddy greys
         float cLuma = dot( gl_FragColor.rgb, vec3( 0.299, 0.587, 0.114 ) );
-        gl_FragColor.rgb = mix( vec3( cLuma ), gl_FragColor.rgb, 1.18 );
-        // Crisp stylized cartoon silhouette contour ink along grazing edges (zero extra draw calls)
+        gl_FragColor.rgb = mix( vec3( cLuma ), gl_FragColor.rgb, 1.15 );
+
+        // 3. Cohesive cartoon edge treatment: warm golden BotW rim on sunlit edge + soft harmonized colored contour on outer silhouette
         if ( uContourStrength > 0.001 ) {
           vec3 cNorm = normalize( normal );
           vec3 cView = normalize( vViewPosition );
           float ndv = abs( dot( cNorm, cView ) );
-          float rimInk = ( 1.0 - smoothstep( 0.14, 0.32, ndv ) ) * uContourStrength;
-          vec3 inkColor = vec3( 0.10, 0.13, 0.20 );
-          gl_FragColor.rgb = mix( gl_FragColor.rgb, inkColor, clamp( rimInk * 0.85, 0.0, 0.85 ) );
+
+          // Warm golden sunlit rim glow (signature BotW stylized look)
+          float sunRim = pow( 1.0 - ndv, 2.4 ) * smoothstep( 0.0, 0.55, sunDot );
+          gl_FragColor.rgb += vec3( 0.22, 0.19, 0.11 ) * sunRim * uContourStrength;
+
+          // Soft harmonized colored-ink contour (tinted by surface's own hue, never harsh black CAD lines)
+          float outerEdge = ( 1.0 - smoothstep( 0.09, 0.24, ndv ) ) * uContourStrength;
+          vec3 harmonizedInk = mix( gl_FragColor.rgb * 0.28, vec3( 0.09, 0.13, 0.24 ), 0.32 );
+          gl_FragColor.rgb = mix( gl_FragColor.rgb, harmonizedInk, clamp( outerEdge * 0.72, 0.0, 0.72 ) );
         }
       `
       : '';
@@ -94,6 +116,7 @@ export function applyDepthBoundaryFogToMaterial(
         `
         #include <fog_pars_fragment>
         varying vec3 vFogWorldPos;
+        ${isLitMesh ? 'varying vec3 vBotwWorldNormal;' : ''}
         uniform float uFogWorldXNear;
         uniform float uFogWorldXFar;
         uniform float uFogWorldZNear;
@@ -121,7 +144,7 @@ export function applyDepthBoundaryFogToMaterial(
 
   const prevCacheKey = mat.customProgramCacheKey?.bind(mat);
   mat.customProgramCacheKey = () =>
-    `${prevCacheKey ? prevCacheKey() : ''}|botw-fog-v3-${isLitMesh ? 'lit' : 'basic'}-${Math.round(contourStrength * 10)}`;
+    `${prevCacheKey ? prevCacheKey() : ''}|botw-cel-v4-${isLitMesh ? 'lit' : 'basic'}-${Math.round(contourStrength * 10)}`;
   mat.needsUpdate = true;
 }
 
