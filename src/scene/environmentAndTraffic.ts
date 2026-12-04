@@ -7,7 +7,7 @@ import {
   computeLodLevel,
   type LodLevel,
 } from '../sim/lodSystem';
-import { applyDepthBoundaryFogToObject } from './fogPipeline';
+import { addMergedCartoonEdges, applyDepthBoundaryFogToObject } from './fogPipeline';
 import type { BridgeMaterialLibrary } from './textures';
 
 export interface VehicleRig {
@@ -55,16 +55,17 @@ function makeDeterministicRandom(seed: number): () => number {
   };
 }
 
-/** Sunlit cerulean-to-mist-horizon procedural sky dome (fog:false so sky never fades out) */
-function createSunlitSkyDome(): THREE.Mesh {
+/** Sunlit BotW cobalt-to-horizon procedural sky dome with drifting stylized cumulus clouds (0 extra draw calls) */
+function createSunlitSkyDome(): { mesh: THREE.Mesh; material: THREE.ShaderMaterial } {
   const geo = new THREE.SphereGeometry(165, 24, 16);
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
     fog: false,
     uniforms: {
-      topColor: { value: new THREE.Color(0x2878c8) },
-      midColor: { value: new THREE.Color(0x6db3eb) },
+      uTime: { value: 0 },
+      topColor: { value: new THREE.Color(0x1a68d4) },
+      midColor: { value: new THREE.Color(0x5ab2f7) },
       horizonColor: { value: new THREE.Color(BRIDGE_FOG_CONFIG.colorHex) },
       sunDir: { value: new THREE.Vector3(0.55, 0.56, 0.42).normalize() },
     },
@@ -77,21 +78,50 @@ function createSunlitSkyDome(): THREE.Mesh {
       }
     `,
     fragmentShader: `
+      uniform float uTime;
       uniform vec3 topColor;
       uniform vec3 midColor;
       uniform vec3 horizonColor;
       uniform vec3 sunDir;
       varying vec3 vWorldPos;
 
+      float hash21(vec2 p) {
+        p = fract(p * vec2(123.34, 456.21));
+        p += dot(p, p + 45.32);
+        return fract(p.x * p.y);
+      }
+
+      float vnoise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        float a = hash21(i);
+        float b = hash21(i + vec2(1.0, 0.0));
+        float c = hash21(i + vec2(0.0, 1.0));
+        float d = hash21(i + vec2(1.0, 1.0));
+        return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+      }
+
       void main() {
         vec3 dir = normalize(vWorldPos);
         float h = clamp(dir.y, 0.0, 1.0);
-        vec3 col = mix(horizonColor, midColor, smoothstep(0.0, 0.30, h));
-        col = mix(col, topColor, smoothstep(0.26, 0.82, h));
+        vec3 col = mix(horizonColor, midColor, smoothstep(0.09, 0.40, h));
+        col = mix(col, topColor, smoothstep(0.32, 0.85, h));
+
+        // Stylized painterly BotW drifting cumulus clouds above the horizon mist
+        if (dir.y > 0.10) {
+          vec2 cloudUv = dir.xz / (dir.y + 0.22) * 1.45 + vec2(uTime * 0.012, uTime * 0.006);
+          float n = vnoise(cloudUv) * 0.58 + vnoise(cloudUv * 2.15 + 3.7) * 0.30 + vnoise(cloudUv * 4.4 - 1.2) * 0.12;
+          float cloudMask = smoothstep(0.56, 0.68, n) * smoothstep(0.11, 0.26, dir.y) * (1.0 - smoothstep(0.68, 0.94, dir.y));
+          // Crisp cream-white cloud tops with soft periwinkle underside tint
+          float cloudLit = smoothstep(0.58, 0.78, vnoise(cloudUv + vec2(0.12, 0.12)));
+          vec3 cloudCol = mix(vec3(0.86, 0.93, 0.99), vec3(1.0, 0.99, 0.96), cloudLit);
+          col = mix(col, cloudCol, cloudMask * 0.86);
+        }
 
         float sunAmt = max(dot(dir, sunDir), 0.0);
-        col += vec3(1.0, 0.94, 0.80) * pow(sunAmt, 14.0) * 0.24;
-        col += vec3(1.0, 0.98, 0.92) * pow(sunAmt, 200.0) * 0.8;
+        col += vec3(1.0, 0.93, 0.74) * pow(sunAmt, 14.0) * 0.26;
+        col += vec3(1.0, 0.98, 0.90) * pow(sunAmt, 180.0) * 0.85;
 
         gl_FragColor = vec4(col, 1.0);
       }
@@ -100,7 +130,7 @@ function createSunlitSkyDome(): THREE.Mesh {
 
   const mesh = new THREE.Mesh(geo, mat);
   mesh.frustumCulled = false;
-  return mesh;
+  return { mesh, material: mat };
 }
 
 /** Shared vehicle materials to reduce GPU memory & shader compilations across all traffic */
@@ -122,38 +152,38 @@ interface SharedVehicleAssets {
 
 function createSharedVehicleAssets(mats: BridgeMaterialLibrary): SharedVehicleAssets {
   const darkTrimMat = new THREE.MeshStandardMaterial({
-    color: 0x1b2029,
+    color: 0x2a3345,
     roughness: 0.72,
-    metalness: 0.18,
+    metalness: 0.14,
   });
   const chromeMat = new THREE.MeshStandardMaterial({
-    color: 0xdce4ee,
-    roughness: 0.2,
-    metalness: 0.9,
+    color: 0xe6eff8,
+    roughness: 0.24,
+    metalness: 0.72,
   });
   const tireMat = new THREE.MeshStandardMaterial({
-    color: 0x171a1f,
+    color: 0x262d3a,
     roughness: 0.88,
-    metalness: 0.05,
+    metalness: 0.04,
   });
   const plateMat = new THREE.MeshStandardMaterial({
-    color: 0xf1f5f9,
-    roughness: 0.5,
-    metalness: 0.05,
+    color: 0xfffcf5,
+    roughness: 0.52,
+    metalness: 0.04,
   });
   const headLightMat = new THREE.MeshStandardMaterial({
-    color: 0xfff8e2,
-    emissive: 0xfff0c4,
-    emissiveIntensity: 0.35,
-    roughness: 0.12,
-    metalness: 0.2,
+    color: 0xfffbe8,
+    emissive: 0xfff3cc,
+    emissiveIntensity: 0.42,
+    roughness: 0.14,
+    metalness: 0.16,
   });
   const cargoBoxMat = new THREE.MeshStandardMaterial({
-    color: 0xf4f6f9,
+    color: 0xfffaf2,
     bumpMap: mats.containerBump,
     bumpScale: 0.025,
-    roughness: 0.38,
-    metalness: 0.25,
+    roughness: 0.44,
+    metalness: 0.12,
   });
 
   const makeHighWheelGeos = (r: number, w: number) => ({
@@ -231,10 +261,10 @@ function createVehicleRig(
 
   const bodyMat = new THREE.MeshPhysicalMaterial({
     color: v.color,
-    roughness: 0.24,
-    metalness: 0.42,
-    clearcoat: 0.85,
-    clearcoatRoughness: 0.14,
+    roughness: 0.34,
+    metalness: 0.16,
+    clearcoat: 0.58,
+    clearcoatRoughness: 0.18,
   });
 
   const brakeLightMat = new THREE.MeshStandardMaterial({
@@ -696,6 +726,24 @@ function createVehicleRig(
     lodLow.add(lCab);
   }
 
+  // Crisp dark-ink cartoon borders on close & mid vehicle bodies (excluding spinning wheels)
+  const wheelHighSet = new Set<THREE.Object3D>(wheelsHigh);
+  const wheelMedSet = new Set<THREE.Object3D>(wheelsMed);
+  addMergedCartoonEdges(lodHigh, {
+    colorHex: 0x22293a,
+    thresholdAngle: 28,
+    opacity: 0.9,
+    fogCfg: BRIDGE_FOG_CONFIG,
+    exclude: (o) => wheelHighSet.has(o),
+  });
+  addMergedCartoonEdges(lodMed, {
+    colorHex: 0x22293a,
+    thresholdAngle: 28,
+    opacity: 0.84,
+    fogCfg: BRIDGE_FOG_CONFIG,
+    exclude: (o) => wheelMedSet.has(o),
+  });
+
   lodHigh.visible = true;
   lodMed.visible = false;
   lodLow.visible = false;
@@ -720,29 +768,29 @@ function buildCargoShip(mats: BridgeMaterialLibrary): BoatRig {
   const group = new THREE.Group();
 
   const hullNavyMat = new THREE.MeshStandardMaterial({
-    color: 0x162f4e,
+    color: 0x1e5194,
     roughness: 0.46,
-    metalness: 0.34,
+    metalness: 0.22,
   });
   const hullRedMat = new THREE.MeshStandardMaterial({
-    color: 0x9b2226,
-    roughness: 0.56,
-    metalness: 0.2,
+    color: 0xd9383a,
+    roughness: 0.5,
+    metalness: 0.14,
   });
   const deckMat = new THREE.MeshStandardMaterial({
-    color: 0x3b4856,
-    roughness: 0.74,
-    metalness: 0.24,
+    color: 0x3e4d63,
+    roughness: 0.72,
+    metalness: 0.18,
   });
   const cabinWhiteMat = new THREE.MeshStandardMaterial({
-    color: 0xf4f6f9,
+    color: 0xfcf7eb,
     roughness: 0.38,
-    metalness: 0.08,
+    metalness: 0.06,
   });
   const lifeboatOrangeMat = new THREE.MeshStandardMaterial({
-    color: 0xf05a1a,
-    roughness: 0.35,
-    metalness: 0.12,
+    color: 0xf26419,
+    roughness: 0.36,
+    metalness: 0.08,
   });
   const portLightMat = new THREE.MeshStandardMaterial({
     color: 0xff3b30,
@@ -836,12 +884,12 @@ function buildCargoShip(mats: BridgeMaterialLibrary): BoatRig {
   group.add(hatchCoaming);
 
   const containerSpecs = [
-    { x: -1.16, y: 3.78, z: 3.05, color: 0xc8432b },
-    { x: 1.16, y: 3.78, z: 3.05, color: 0x1d68a8 },
-    { x: -1.16, y: 3.78, z: -1.15, color: 0x1b8a6b },
-    { x: 1.16, y: 3.78, z: -1.15, color: 0xd98a1a },
-    { x: -1.16, y: 5.38, z: 2.85, color: 0xe05d28 },
-    { x: 1.16, y: 5.38, z: -0.95, color: 0x2f6f9e },
+    { x: -1.16, y: 3.78, z: 3.05, color: 0xe64a33 },
+    { x: 1.16, y: 3.78, z: 3.05, color: 0x1e84de },
+    { x: -1.16, y: 3.78, z: -1.15, color: 0x14a87b },
+    { x: 1.16, y: 3.78, z: -1.15, color: 0xf2b713 },
+    { x: -1.16, y: 5.38, z: 2.85, color: 0x8c47e0 },
+    { x: 1.16, y: 5.38, z: -0.95, color: 0xf27121 },
   ];
 
   for (const c of containerSpecs) {
@@ -850,7 +898,7 @@ function buildCargoShip(mats: BridgeMaterialLibrary): BoatRig {
       bumpMap: mats.containerBump,
       bumpScale: 0.04,
       roughness: 0.48,
-      metalness: 0.32,
+      metalness: 0.14,
     });
     const box = new THREE.Mesh(new THREE.BoxGeometry(2.12, 1.56, 3.95), cMat);
     box.position.set(c.x, c.y, c.z);
@@ -973,6 +1021,14 @@ function buildCargoShip(mats: BridgeMaterialLibrary): BoatRig {
   bowWaveRight.rotation.y = -0.42;
   group.add(bowWaveRight);
 
+  addMergedCartoonEdges(group, {
+    colorHex: 0x22293a,
+    thresholdAngle: 28,
+    opacity: 0.9,
+    fogCfg: BRIDGE_FOG_CONFIG,
+    exclude: (o) => o === radarBar || o === wakeMesh || o === bowWaveLeft || o === bowWaveRight,
+  });
+
   return { group, radarBar, wakeMesh, bowWaveLeft, bowWaveRight };
 }
 
@@ -996,9 +1052,9 @@ export function buildWorldEnsemble(
   const environmentGroup = new THREE.Group();
   environmentGroup.name = 'WorldEnsemble';
 
-  // 1. Sunlit Sky Dome + Depth-Based & World-Boundary Atmospheric Fog Pipeline
+  // 1. Sunlit BotW Sky Dome + Boundary-Only Perimeter Atmospheric Fog Wall
   const skyDome = createSunlitSkyDome();
-  environmentGroup.add(skyDome);
+  environmentGroup.add(skyDome.mesh);
 
   const mistColor = new THREE.Color(BRIDGE_FOG_CONFIG.colorHex);
   scene.background = mistColor;
@@ -1007,13 +1063,13 @@ export function buildWorldEnsemble(
     BRIDGE_FOG_CONFIG.depthNear,
     BRIDGE_FOG_CONFIG.depthFar,
   );
-  renderer.toneMappingExposure = 1.12;
+  renderer.toneMappingExposure = 1.04;
 
-  // 2. Vibrant Sunlit River-Valley Lighting
-  const hemiLight = new THREE.HemisphereLight(0xaad8ff, 0x567f4d, 1.05);
+  // 2. Vibrant Sun-Drenched Hyrule Daylight Lighting
+  const hemiLight = new THREE.HemisphereLight(0x8fd0ff, 0x4d9938, 1.08);
   scene.add(hemiLight);
 
-  const sunLight = new THREE.DirectionalLight(0xfff4de, 2.65);
+  const sunLight = new THREE.DirectionalLight(0xfff3d4, 2.65);
   sunLight.position.set(42, 52, 32);
   if (!isSoftwareGl) {
     sunLight.castShadow = true;
@@ -1030,20 +1086,21 @@ export function buildWorldEnsemble(
   }
   scene.add(sunLight);
 
-  const riverBounce = new THREE.DirectionalLight(0xa3dcff, 0.62);
+  const riverBounce = new THREE.DirectionalLight(0x5cd8f5, 0.68);
   riverBounce.position.set(-34, 18, -28);
   scene.add(riverBounce);
 
-  // 3. Compact Animated Turquoise River Channel (bounded tightly behind fog boundary)
-  const mapLengthZ = 160;
-  const waterGeo = new THREE.PlaneGeometry(36, mapLengthZ, 1, 1).rotateX(-Math.PI / 2);
+  // 3. Lively Animated Turquoise River Channel (subdivided mesh so rolling vertex waves animate smoothly)
+  const mapLengthZ = 152;
+  const waterGeo = new THREE.PlaneGeometry(36, mapLengthZ, 22, 56).rotateX(-Math.PI / 2);
   const waterMesh = new THREE.Mesh(waterGeo, mats.waterSurface);
   waterMesh.position.set(0, 0, 0);
   waterMesh.receiveShadow = true;
   environmentGroup.add(waterMesh);
 
-  // 4. Clean Limestone Quay Walls + Sunlit Grass Banks (only trees around them for high FPS)
+  // 4. Sun-Baked Sandstone Quay Walls + Lush Hyrule Meadow Banks
   const bankTopY = BRIDGE_CONFIG.DECK_Y - 0.14;
+  const quayGroup = new THREE.Group();
   for (const side of [-1, 1] as const) {
     const quayWall = new THREE.Mesh(
       new THREE.BoxGeometry(1.7, bankTopY + 2.2, mapLengthZ),
@@ -1051,7 +1108,7 @@ export function buildWorldEnsemble(
     );
     quayWall.position.set(side * 16.5, (bankTopY - 2.2) * 0.5, 0);
     quayWall.receiveShadow = true;
-    environmentGroup.add(quayWall);
+    quayGroup.add(quayWall);
 
     const quayCoping = new THREE.Mesh(
       new THREE.BoxGeometry(2.05, 0.34, mapLengthZ),
@@ -1059,18 +1116,25 @@ export function buildWorldEnsemble(
     );
     quayCoping.position.set(side * 16.55, bankTopY + 0.05, 0);
     quayCoping.receiveShadow = true;
-    environmentGroup.add(quayCoping);
+    quayGroup.add(quayCoping);
 
     const meadow = new THREE.Mesh(new THREE.BoxGeometry(64, 1.0, mapLengthZ), mats.grassTerrain);
     meadow.position.set(side * 49.2, bankTopY - 0.54, 0);
     meadow.receiveShadow = true;
     environmentGroup.add(meadow);
   }
+  addMergedCartoonEdges(quayGroup, {
+    colorHex: 0x22293a,
+    thresholdAngle: 30,
+    opacity: 0.86,
+    fogCfg: BRIDGE_FOG_CONFIG,
+  });
+  environmentGroup.add(quayGroup);
 
-  // 5. Dynamic 3-Tier InstancedMesh Tree LOD Manager (LOD 0 High / LOD 1 Med / LOD 2 Silhouette / LOD 3 Culled)
+  // 5. Dynamic 3-Tier InstancedMesh Tree LOD Manager (Lush BotW Pines, Meadow Trees, Amber & Cherry Blossoms)
   const rand = makeDeterministicRandom(9207);
-  const coniferPalette = [0x26633e, 0x2f7546, 0x1f593b, 0x357d4b, 0x2a6c4e];
-  const broadleafPalette = [0x398c3e, 0x58a63c, 0x7ab83e, 0xd49a2a, 0x449852, 0xe07a7a];
+  const coniferPalette = [0x1c6e38, 0x268540, 0x185c36, 0x2f9946, 0x207a42];
+  const broadleafPalette = [0x3ca637, 0x6ac232, 0xe89e1c, 0xd9483b, 0x2a945b, 0xe66488];
 
   const treeRecords: TreeInstanceRecord[] = [];
   for (let i = 0; i < 84; i++) {
@@ -1097,7 +1161,7 @@ export function buildWorldEnsemble(
   const maxConifers = treeRecords.filter((t) => t.kind === 'conifer').length;
   const maxBroadleaf = treeRecords.length - maxConifers;
 
-  const barkMat = new THREE.MeshStandardMaterial({ color: 0x5c3e26, roughness: 0.92 });
+  const barkMat = new THREE.MeshStandardMaterial({ color: 0x6b4426, roughness: 0.9 });
   const coniferLeafMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     roughness: 0.84,
@@ -1163,8 +1227,14 @@ export function buildWorldEnsemble(
   const boatRig = buildCargoShip(mats);
   environmentGroup.add(boatRig.group);
 
-  // 8. Install Depth-Based + World-Boundary Fog Shader Patch on ALL World Materials
-  applyDepthBoundaryFogToObject(environmentGroup, BRIDGE_FOG_CONFIG);
+  // 8. Install Stylized Cartoon Contour + Depth/World-Boundary Fog Shader Patch on World Materials
+  const flatMaterials = new Set<THREE.Material>([
+    mats.asphaltRoad,
+    mats.asphaltApproach,
+    mats.grassTerrain,
+    mats.contactShadowMat,
+  ]);
+  applyDepthBoundaryFogToObject(environmentGroup, BRIDGE_FOG_CONFIG, flatMaterials, 0.78);
 
   // Reusable scratch objects (zero per-frame heap allocations)
   const dummy = new THREE.Object3D();
@@ -1268,9 +1338,9 @@ export function buildWorldEnsemble(
           const cosR = Math.cos(p.rot);
           const sinR = Math.sin(p.rot);
           const clusters = [
-            { mesh: b0CrownA, dx: 0, dy: 4.5, dz: 0, sx: 1.05, sy: 0.92, sz: 1.05, lBoost: 0.04 },
-            { mesh: b0CrownB, dx: 1.12, dy: 3.9, dz: 0.6, sx: 1.0, sy: 0.88, sz: 0.95, lBoost: 0.0 },
-            { mesh: b0CrownC, dx: -1.08, dy: 4.05, dz: -0.52, sx: 0.95, sy: 0.9, sz: 1.0, lBoost: -0.04 },
+            { mesh: b0CrownA, dx: 0, dy: 4.5, dz: 0, sx: 1.05, sy: 0.92, sz: 1.05, hShift: -0.02, lBoost: 0.08 },
+            { mesh: b0CrownB, dx: 1.12, dy: 3.9, dz: 0.6, sx: 1.0, sy: 0.88, sz: 0.95, hShift: 0.0, lBoost: 0.0 },
+            { mesh: b0CrownC, dx: -1.08, dy: 4.05, dz: -0.52, sx: 0.95, sy: 0.9, sz: 1.0, hShift: 0.02, lBoost: -0.07 },
           ];
           for (const c of clusters) {
             const rx = c.dx * cosR - c.dz * sinR;
@@ -1280,7 +1350,7 @@ export function buildWorldEnsemble(
             dummy.scale.set(p.scale * c.sx, p.scale * c.sy, p.scale * c.sz);
             dummy.updateMatrix();
             c.mesh.setMatrixAt(b0Idx, dummy.matrix);
-            c.mesh.setColorAt(b0Idx, baseCol.clone().offsetHSL(0, 0.02, c.lBoost));
+            c.mesh.setColorAt(b0Idx, baseCol.clone().offsetHSL(c.hShift, 0.05, c.lBoost));
           }
           b0Idx++;
         } else if (lod === 1) {
@@ -1416,7 +1486,8 @@ export function buildWorldEnsemble(
   };
 
   const updateWater = (elapsed: number) => {
-    mats.waterBumpTexture.offset.set(elapsed * 0.016, elapsed * 0.048);
+    mats.waterSurface.uniforms.uTime.value = elapsed;
+    skyDome.material.uniforms.uTime.value = elapsed;
   };
 
   const getLodStats = (): LodStatsSnapshot => ({
@@ -1477,7 +1548,7 @@ export function buildWorldEnsemble(
       sharedVehicleAssets.wheelTruckMed,
     ]);
     environmentGroup.traverse((obj) => {
-      if (obj instanceof THREE.Mesh) {
+      if (obj instanceof THREE.Mesh || obj instanceof THREE.LineSegments) {
         if (!sharedGeos.has(obj.geometry)) {
           obj.geometry.dispose();
         }

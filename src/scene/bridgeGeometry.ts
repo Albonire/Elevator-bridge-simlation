@@ -5,6 +5,8 @@ import {
   type BridgeSimulationState,
   type CableKinematics,
 } from '../sim/bridgePhysics';
+import { BRIDGE_FOG_CONFIG } from '../sim/lodSystem';
+import { addMergedCartoonEdges } from './fogPipeline';
 import type { BridgeMaterialLibrary } from './textures';
 
 export interface AnimatedCableRig {
@@ -473,20 +475,6 @@ function buildRiverPier(side: -1 | 1, mats: BridgeMaterialLibrary): THREE.Group 
   waterBase.position.set(pierCenterX, 0.45, 0);
   waterBase.receiveShadow = true;
   group.add(waterBase);
-
-  // Subtle white water foam collar hugging the pier waterline
-  const foamMat = new THREE.MeshBasicMaterial({
-    color: 0xe8f6fc,
-    transparent: true,
-    opacity: 0.38,
-    depthWrite: false,
-  });
-  const foamCollar = new THREE.Mesh(
-    new THREE.PlaneGeometry(6.8, 16.5).rotateX(-Math.PI / 2),
-    foamMat,
-  );
-  foamCollar.position.set(pierCenterX, 0.04, 0);
-  group.add(foamCollar);
 
   // Triangular river ice-breaker cutwaters (properly oriented without negative scale, seated cleanly below pier cap)
   const cwShape = new THREE.Shape();
@@ -1318,16 +1306,18 @@ export function buildDrawbridgeAssembly(mats: BridgeMaterialLibrary): Drawbridge
   const gates: TrafficGateRig[] = [];
   const aviationBeacons: THREE.MeshStandardMaterial[] = [];
 
-  root.add(buildRiverPier(-1, mats));
-  root.add(buildRiverPier(1, mats));
+  const staticBridgeGroup = new THREE.Group();
+  staticBridgeGroup.add(buildRiverPier(-1, mats));
+  staticBridgeGroup.add(buildRiverPier(1, mats));
 
-  root.add(buildPortalTowerAndWinches(-1, mats, cableRigs, aviationBeacons));
-  root.add(buildPortalTowerAndWinches(1, mats, cableRigs, aviationBeacons));
+  staticBridgeGroup.add(buildPortalTowerAndWinches(-1, mats, cableRigs, aviationBeacons));
+  staticBridgeGroup.add(buildPortalTowerAndWinches(1, mats, cableRigs, aviationBeacons));
 
-  root.add(buildApproachAndTrafficControls(-1, mats, gates));
-  root.add(buildApproachAndTrafficControls(1, mats, gates));
+  staticBridgeGroup.add(buildApproachAndTrafficControls(-1, mats, gates));
+  staticBridgeGroup.add(buildApproachAndTrafficControls(1, mats, gates));
 
-  root.add(buildOperatorControlCabin(mats));
+  staticBridgeGroup.add(buildOperatorControlCabin(mats));
+  root.add(staticBridgeGroup);
 
   const westLeafPivot = buildDrawbridgeLeaf(-1, mats);
   westLeafPivot.position.set(-BRIDGE_CONFIG.HALF_SPAN, BRIDGE_CONFIG.HINGE_Y, 0);
@@ -1336,6 +1326,40 @@ export function buildDrawbridgeAssembly(mats: BridgeMaterialLibrary): Drawbridge
   const eastLeafPivot = buildDrawbridgeLeaf(1, mats);
   eastLeafPivot.position.set(BRIDGE_CONFIG.HALF_SPAN, BRIDGE_CONFIG.HINGE_Y, 0);
   root.add(eastLeafPivot);
+
+  // Bake crisp dark-ink cartoon edges into merged LineSegments (1 draw call per rigid assembly!)
+  const animatedParts = new Set<THREE.Object3D>();
+  for (const rig of cableRigs) {
+    animatedParts.add(rig.upperSheaveWheel);
+    animatedParts.add(rig.lowerWinchDrum);
+    animatedParts.add(rig.outerFlywheel);
+    animatedParts.add(rig.pinionGear);
+    animatedParts.add(rig.diagonalCableMesh);
+    animatedParts.add(rig.verticalCableMesh);
+    animatedParts.add(rig.turnbuckleMesh);
+  }
+  for (const gate of gates) {
+    animatedParts.add(gate.barrierPivot);
+  }
+
+  const edgeStyle = {
+    colorHex: 0x22293a,
+    thresholdAngle: 26,
+    opacity: 0.9,
+    fogCfg: BRIDGE_FOG_CONFIG,
+  };
+  addMergedCartoonEdges(staticBridgeGroup, {
+    ...edgeStyle,
+    exclude: (o) => animatedParts.has(o),
+  });
+  addMergedCartoonEdges(westLeafPivot, edgeStyle);
+  addMergedCartoonEdges(eastLeafPivot, edgeStyle);
+  for (const gate of gates) {
+    addMergedCartoonEdges(gate.barrierPivot, edgeStyle);
+  }
+  for (const rig of cableRigs) {
+    addMergedCartoonEdges(rig.outerFlywheel, { ...edgeStyle, thresholdAngle: 30 });
+  }
 
   const applyCableRig = (rig: AnimatedCableRig, kin: CableKinematics) => {
     const z = rig.zSign * BRIDGE_CONFIG.CABLE_Z;

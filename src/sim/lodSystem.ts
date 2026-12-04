@@ -17,21 +17,21 @@ export interface LodThresholds {
 }
 
 export const VEHICLE_LOD_THRESHOLDS: LodThresholds = {
-  highMax: 48,
-  medMax: 64,
-  lowMax: 78,
+  highMax: 46,
+  medMax: 58,
+  lowMax: 68,
   hysteresis: 2.5,
 };
 
 export const TREE_LOD_THRESHOLDS: LodThresholds = {
-  highMax: 38,
-  medMax: 60,
-  lowMax: 78,
+  highMax: 36,
+  medMax: 54,
+  lowMax: 68,
   hysteresis: 2.5,
 };
 
 export interface DepthBoundaryFogConfig {
-  /** Hex color of the atmospheric horizon mist */
+  /** Hex color of the luminous pastel atmospheric mist */
   colorHex: number;
   /** Camera view-depth where fog begins (m) */
   depthNear: number;
@@ -48,13 +48,13 @@ export interface DepthBoundaryFogConfig {
 }
 
 export const BRIDGE_FOG_CONFIG: DepthBoundaryFogConfig = {
-  colorHex: 0xdbeaf4,
-  depthNear: 42,
-  depthFar: 82,
-  worldXNear: 46,
-  worldXFar: 66.5,
-  worldZNear: 48,
-  worldZFar: 74,
+  colorHex: 0xd9eefb,
+  depthNear: 120,
+  depthFar: 185,
+  worldXNear: 36,
+  worldXFar: 53,
+  worldZNear: 35,
+  worldZFar: 53,
 };
 
 function smoothstep(edge0: number, edge1: number, x: number): number {
@@ -63,8 +63,9 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
 }
 
 /**
- * Computes hybrid depth-based + world-boundary fog opacity in [0, 1].
- * Matches the exact GLSL math injected into the Three.js fog rendering pipeline.
+ * Computes perimeter-only world-boundary fog opacity in [0, 1] using a smooth superellipse (p=4)
+ * so the bridge and surrounding valley remain 100% vivid and clear while map edges & vehicle
+ * vanishing points dissolve into a thick, pillowy wall of mist.
  */
 export function computeDepthBoundaryFogFactor(
   viewDepth: number,
@@ -73,9 +74,12 @@ export function computeDepthBoundaryFogFactor(
   cfg: DepthBoundaryFogConfig = BRIDGE_FOG_CONFIG,
 ): number {
   const depthFog = smoothstep(cfg.depthNear, cfg.depthFar, viewDepth);
-  const xFog = smoothstep(cfg.worldXNear, cfg.worldXFar, Math.abs(worldX));
-  const zFog = smoothstep(cfg.worldZNear, cfg.worldZFar, Math.abs(worldZ));
-  return Math.max(depthFog, xFog, zFog);
+  const nx = Math.abs(worldX) / Math.max(1e-5, cfg.worldXFar);
+  const nz = Math.abs(worldZ) / Math.max(1e-5, cfg.worldZFar);
+  const edgeMetric = Math.pow(Math.pow(nx, 4) + Math.pow(nz, 4), 0.25);
+  const innerRatio = Math.min(cfg.worldXNear / cfg.worldXFar, cfg.worldZNear / cfg.worldZFar);
+  const boundaryFog = Math.pow(smoothstep(innerRatio, 0.98, edgeMetric), 0.85);
+  return Math.min(1, Math.max(depthFog, boundaryFog));
 }
 
 /**
@@ -91,7 +95,7 @@ export function computeLodLevel(
   fogCfg: DepthBoundaryFogConfig = BRIDGE_FOG_CONFIG,
 ): LodLevel {
   // Cull immediately once fully buried past the road/river mist boundary
-  if (Math.abs(worldX) >= fogCfg.worldXFar + 0.8 || Math.abs(worldZ) >= fogCfg.worldZFar + 1.5) {
+  if (Math.abs(worldX) >= fogCfg.worldXFar + 1.0 || Math.abs(worldZ) >= fogCfg.worldZFar + 1.5) {
     return 3;
   }
 

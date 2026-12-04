@@ -341,7 +341,7 @@ export function createInitialVehicles(): VehicleState[] {
       cruiseSpeed: 11.4,
       length: 4.55,
       kind: 'sedan',
-      color: 0xd63638, // Vibrant crimson
+      color: 0xe63946, // Vibrant crimson-coral
       wheelAngle: 0,
       braking: false,
     },
@@ -354,7 +354,7 @@ export function createInitialVehicles(): VehicleState[] {
       cruiseSpeed: 10.8,
       length: 4.9,
       kind: 'suv',
-      color: 0xf4f6f9, // Pearl white
+      color: 0x0eb59c, // Rich sunlit turquoise-emerald
       wheelAngle: 0,
       braking: false,
     },
@@ -367,7 +367,7 @@ export function createInitialVehicles(): VehicleState[] {
       cruiseSpeed: 9.8,
       length: 6.6,
       kind: 'truck',
-      color: 0x1d70b8, // Vibrant royal blue cab
+      color: 0x1e78e8, // Heroic royal blue cab
       wheelAngle: 0,
       braking: false,
     },
@@ -380,7 +380,7 @@ export function createInitialVehicles(): VehicleState[] {
       cruiseSpeed: 11.6,
       length: 4.55,
       kind: 'sedan',
-      color: 0x2563eb, // Cobalt blue
+      color: 0xf5b800, // Saturated sunlit goldenrod
       wheelAngle: 0,
       braking: false,
     },
@@ -393,7 +393,7 @@ export function createInitialVehicles(): VehicleState[] {
       cruiseSpeed: 10.6,
       length: 4.9,
       kind: 'suv',
-      color: 0x1f8a5b, // Rich forest emerald
+      color: 0x8546e8, // Vibrant royal violet
       wheelAngle: 0,
       braking: false,
     },
@@ -406,7 +406,7 @@ export function createInitialVehicles(): VehicleState[] {
       cruiseSpeed: 9.8,
       length: 6.6,
       kind: 'truck',
-      color: 0xe68a1e, // Sunburst ochre cab
+      color: 0xf26716, // Rich tangerine-vermilion cab
       wheelAngle: 0,
       braking: false,
     },
@@ -807,6 +807,21 @@ function stepBoat(state: BridgeSimulationState, dt: number): void {
   }
 }
 
+/**
+ * Applies pointer drag deltas in First-Person mode with natural non-inverted laterality:
+ * dragging right (dx > 0) turns the view right (+yaw -> +Z when facing +X);
+ * dragging up (dy < 0) pitches the view upward (+pitch).
+ */
+export function applyFirstPersonLookDelta(
+  player: FirstPersonState,
+  dx: number,
+  dy: number,
+): FirstPersonState {
+  player.yaw += dx * 0.0042;
+  player.pitch = Math.max(-1.15, Math.min(1.25, player.pitch - dy * 0.0036));
+  return player;
+}
+
 export function stepFirstPersonPlayer(
   player: FirstPersonState,
   input: FirstPersonInput,
@@ -816,6 +831,7 @@ export function stepFirstPersonPlayer(
   const dt = Math.min(Math.max(rawDt, 0.001), 0.05);
   const moveSpeed = input.sprint ? 7.2 : 4.4;
 
+  // Forward look unit vector on XZ plane; right-hand screen vector is forward x up = (-fz, +fx)
   const fx = Math.cos(player.yaw);
   const fz = Math.sin(player.yaw);
   const rx = -fz;

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
+  applyFirstPersonLookDelta,
   createInitialFirstPersonState,
   createInitialSimulationState,
   stepBridgeSimulation,
@@ -131,7 +132,7 @@ export function DrawbridgeViewport({
     });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.12;
+    renderer.toneMappingExposure = 1.04;
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 1.5));
     renderer.setSize(
       container.clientWidth || window.innerWidth,
@@ -191,7 +192,13 @@ export function DrawbridgeViewport({
     const fpState = createInitialFirstPersonState();
     const materials = createBridgeMaterials(renderer, isSoftwareGl);
     const drawbridge = buildDrawbridgeAssembly(materials);
-    applyDepthBoundaryFogToObject(drawbridge.root, BRIDGE_FOG_CONFIG);
+    const flatMaterials = new Set<THREE.Material>([
+      materials.asphaltRoad,
+      materials.asphaltApproach,
+      materials.grassTerrain,
+      materials.contactShadowMat,
+    ]);
+    applyDepthBoundaryFogToObject(drawbridge.root, BRIDGE_FOG_CONFIG, flatMaterials, 0.72);
     scene.add(drawbridge.root);
 
     const world = buildWorldEnsemble(scene, renderer, materials, simState.vehicles, isSoftwareGl);
@@ -234,8 +241,7 @@ export function DrawbridgeViewport({
       lastPtrX = e.clientX;
       lastPtrY = e.clientY;
 
-      fpState.yaw -= dx * 0.0042;
-      fpState.pitch = THREE.MathUtils.clamp(fpState.pitch - dy * 0.0036, -1.15, 1.25);
+      applyFirstPersonLookDelta(fpState, dx, dy);
     };
 
     const onPointerUp = (e: PointerEvent) => {
@@ -388,6 +394,8 @@ export function DrawbridgeViewport({
           geometries: renderer.info.memory.geometries,
           textures: renderer.info.memory.textures,
           lod: world.getLodStats(),
+          fpYaw: Number(fpState.yaw.toFixed(4)),
+          fpPos: [Number(fpState.x.toFixed(2)), Number(fpState.z.toFixed(2))],
         };
         const angleDeg = (simState.angleRad * 180) / Math.PI;
         onTelemetryRef.current({
@@ -438,7 +446,7 @@ export function DrawbridgeViewport({
   }, [fpTouchMoveRef]);
 
   return (
-    <div className="relative w-full h-full bg-[#c9dfee]">
+    <div className="relative w-full h-full bg-[#d9eefb]">
       <div
         ref={mountRef}
         data-testid="drawbridge-canvas-container"

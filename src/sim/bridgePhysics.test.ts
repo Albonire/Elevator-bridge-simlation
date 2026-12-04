@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   BRIDGE_CONFIG,
+  applyFirstPersonLookDelta,
   computeCableKinematics,
   createInitialFirstPersonState,
   createInitialSimulationState,
@@ -140,4 +141,30 @@ test('first-person observer stays within walkable bounds and cannot walk onto ra
     stepFirstPersonPlayer(fp, { forward: 1, strafe: 0 }, 0, 0.025);
   }
   assert.ok(fp.x > 0);
+});
+
+test('first-person look and lateral strafe match natural non-inverted screen directions', () => {
+  const fp = createInitialFirstPersonState();
+  fp.yaw = 0; // Looking straight +X: +Z is screen-right, -Z is screen-left
+  fp.pitch = 0;
+
+  // Dragging right (dx > 0) turns view right (+yaw -> +Z)
+  applyFirstPersonLookDelta(fp, 100, 0);
+  assert.ok(fp.yaw > 0, `Dragging right should turn right (+yaw), got ${fp.yaw}`);
+  assert.ok(Math.sin(fp.yaw) > 0, 'Look vector should point toward screen-right (+Z)');
+
+  // Dragging left (dx < 0) turns view back left (-yaw)
+  applyFirstPersonLookDelta(fp, -200, 0);
+  assert.ok(fp.yaw < 0, `Dragging left should turn left (-yaw), got ${fp.yaw}`);
+
+  // Facing +X (yaw = 0): strafe right (+1) moves toward +Z, strafe left (-1) moves toward -Z
+  fp.yaw = 0;
+  fp.x = -25;
+  fp.z = 0;
+  stepFirstPersonPlayer(fp, { forward: 0, strafe: 1 }, 0, 0.05);
+  assert.ok(fp.z > 0, `Strafe right should move toward +Z, got ${fp.z}`);
+
+  fp.z = 0;
+  stepFirstPersonPlayer(fp, { forward: 0, strafe: -1 }, 0, 0.05);
+  assert.ok(fp.z < 0, `Strafe left should move toward -Z, got ${fp.z}`);
 });

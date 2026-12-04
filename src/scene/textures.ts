@@ -18,7 +18,7 @@ export interface BridgeMaterialLibrary {
   clearanceSign: THREE.MeshStandardMaterial;
   glassCabin: THREE.MeshPhysicalMaterial;
   glassVehicle: THREE.MeshPhysicalMaterial;
-  waterSurface: THREE.MeshPhysicalMaterial;
+  waterSurface: THREE.ShaderMaterial;
   grassTerrain: THREE.MeshStandardMaterial;
   rockEmbankment: THREE.MeshStandardMaterial;
   promenadeCobble: THREE.MeshStandardMaterial;
@@ -56,22 +56,22 @@ function createAsphaltTextures(maxAniso: number): {
   const [cBump, bCtx] = createCanvas(size);
   const rand = makeDeterministicRandom(4201);
 
-  ctx.fillStyle = '#363c45';
+  ctx.fillStyle = '#3a4354';
   ctx.fillRect(0, 0, size, size);
 
   bCtx.fillStyle = '#808080';
   bCtx.fillRect(0, 0, size, size);
 
-  // Fine mineral aggregate stone speckle
-  for (let i = 0; i < 20000; i++) {
+  // Rich indigo-slate mineral aggregate speckle
+  for (let i = 0; i < 16000; i++) {
     const x = Math.floor(rand() * size);
     const y = Math.floor(rand() * size);
     const r = rand() > 0.84 ? 2 : 1;
-    const v = 38 + Math.floor(rand() * 48);
-    ctx.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
+    const v = 46 + Math.floor(rand() * 34);
+    ctx.fillStyle = `rgb(${v},${v + 7},${v + 18})`;
     ctx.fillRect(x, y, r, r);
 
-    const bv = 68 + Math.floor(rand() * 124);
+    const bv = 80 + Math.floor(rand() * 96);
     bCtx.fillStyle = `rgb(${bv},${bv},${bv})`;
     bCtx.fillRect(x, y, r, r);
   }
@@ -80,15 +80,15 @@ function createAsphaltTextures(maxAniso: number): {
   const tracks = [size * 0.24, size * 0.36, size * 0.64, size * 0.76];
   for (const ty of tracks) {
     const grad = ctx.createLinearGradient(0, ty - 18, 0, ty + 18);
-    grad.addColorStop(0, 'rgba(18,22,26,0)');
-    grad.addColorStop(0.5, 'rgba(18,22,26,0.24)');
-    grad.addColorStop(1, 'rgba(18,22,26,0)');
+    grad.addColorStop(0, 'rgba(18,22,30,0)');
+    grad.addColorStop(0.5, 'rgba(18,22,30,0.28)');
+    grad.addColorStop(1, 'rgba(18,22,30,0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, ty - 18, size, 36);
   }
 
   // Subtle weathered hairline cracks
-  ctx.strokeStyle = 'rgba(20,23,28,0.35)';
+  ctx.strokeStyle = 'rgba(16,20,28,0.4)';
   ctx.lineWidth = 1.2;
   for (let i = 0; i < 6; i++) {
     let cx = rand() * size;
@@ -103,13 +103,13 @@ function createAsphaltTextures(maxAniso: number): {
     ctx.stroke();
   }
 
-  // Crisp solid white shoulder edge markings + amber cat's-eye curb stripe hint
-  ctx.fillStyle = 'rgba(240, 243, 246, 0.9)';
+  // Crisp warm-cream shoulder edge markings
+  ctx.fillStyle = 'rgba(255, 252, 240, 0.94)';
   ctx.fillRect(0, size * 0.075, size, 9);
   ctx.fillRect(0, size * 0.925 - 9, size, 9);
 
-  // Bold dashed white center line
-  ctx.fillStyle = 'rgba(248, 250, 252, 0.95)';
+  // Vibrant sunlit golden-amber dashed center line
+  ctx.fillStyle = 'rgba(255, 212, 64, 0.98)';
   const dashCount = 4;
   const stride = size / dashCount;
   for (let i = 0; i < dashCount; i++) {
@@ -220,21 +220,21 @@ function createConcreteTextures(maxAniso: number): {
   const [cBump, bCtx] = createCanvas(size);
   const rand = makeDeterministicRandom(9103);
 
-  ctx.fillStyle = '#a8a69e'; // Warm sunlit limestone concrete
+  ctx.fillStyle = '#e2d4bc'; // Warm sun-baked Hyrule travertine concrete
   ctx.fillRect(0, 0, size, size);
   bCtx.fillStyle = '#808080';
   bCtx.fillRect(0, 0, size, size);
 
-  for (let i = 0; i < 11000; i++) {
+  for (let i = 0; i < 9000; i++) {
     const x = rand() * size;
     const y = rand() * size;
-    const r = 1 + rand() * 3;
-    const shade = 148 + Math.floor((rand() - 0.5) * 44);
-    ctx.fillStyle = `rgb(${shade},${shade - 2},${shade - 8})`;
-    ctx.globalAlpha = 0.36;
+    const r = 1.5 + rand() * 3.5;
+    const shade = 208 + Math.floor((rand() - 0.5) * 32);
+    ctx.fillStyle = `rgb(${shade},${shade - 10},${shade - 26})`;
+    ctx.globalAlpha = 0.38;
     ctx.fillRect(x, y, r, r);
 
-    const bShade = 88 + Math.floor(rand() * 88);
+    const bShade = 92 + Math.floor(rand() * 84);
     bCtx.fillStyle = `rgb(${bShade},${bShade},${bShade})`;
     bCtx.fillRect(x, y, r, r);
   }
@@ -244,9 +244,9 @@ function createConcreteTextures(maxAniso: number): {
     const x = rand() * size;
     const w = 6 + rand() * 18;
     const grad = ctx.createLinearGradient(0, 0, 0, size);
-    grad.addColorStop(0, 'rgba(72, 74, 68, 0.2)');
-    grad.addColorStop(0.6, 'rgba(72, 74, 68, 0.04)');
-    grad.addColorStop(1, 'rgba(52, 72, 54, 0.26)');
+    grad.addColorStop(0, 'rgba(136, 112, 78, 0.22)');
+    grad.addColorStop(0.55, 'rgba(136, 112, 78, 0.04)');
+    grad.addColorStop(1, 'rgba(42, 112, 66, 0.38)');
     ctx.fillStyle = grad;
     ctx.fillRect(x, 0, w, size);
   }
@@ -483,56 +483,93 @@ function createContactShadowTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-function createColorfulMeadowTexture(maxAniso: number): THREE.CanvasTexture {
+function createColorfulMeadowTexture(maxAniso: number): {
+  map: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+} {
   const size = 512;
   const [canvas, ctx] = createCanvas(size);
+  const [cBump, bCtx] = createCanvas(size);
   const rand = makeDeterministicRandom(8842);
 
-  // Rich vibrant sunlit emerald-meadow base
-  ctx.fillStyle = '#4e8742';
+  // Lush sun-drenched Breath of the Wild emerald-meadow base
+  ctx.fillStyle = '#55a62e';
   ctx.fillRect(0, 0, size, size);
+  bCtx.fillStyle = '#787878';
+  bCtx.fillRect(0, 0, size, size);
 
-  // Lush multi-tone sunlit meadow patches (warm golden-green, emerald, clover-green)
+  // Sweeping sunlit meadow patches (golden chartreuse, rich clover emerald, deep forest shade)
   for (let i = 0; i < 240; i++) {
     const x = rand() * size;
     const y = rand() * size;
-    const r = 16 + rand() * 54;
+    const rx = 20 + rand() * 58;
+    const ry = 14 + rand() * 40;
     const tone = rand();
-    if (tone < 0.35) {
-      ctx.fillStyle = 'rgba(116, 166, 72, 0.28)'; // sunlit golden-lime grass
-    } else if (tone < 0.7) {
-      ctx.fillStyle = 'rgba(54, 118, 56, 0.26)'; // deep clover emerald
+    if (tone < 0.36) {
+      ctx.fillStyle = 'rgba(154, 214, 52, 0.36)'; // sunlit golden-lime grass
+    } else if (tone < 0.72) {
+      ctx.fillStyle = 'rgba(46, 132, 42, 0.30)'; // lush deep clover
     } else {
-      ctx.fillStyle = 'rgba(84, 146, 66, 0.24)'; // fresh spring green
+      ctx.fillStyle = 'rgba(104, 184, 52, 0.32)'; // vibrant Hyrule green
     }
     ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.ellipse(x, y, rx, ry, rand() * Math.PI, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Fine sunlit grass blades
-  for (let i = 0; i < 11000; i++) {
+  // Painterly wind-swept grass-blade brushstrokes + subtle bump texture
+  ctx.lineWidth = 2.0;
+  bCtx.lineWidth = 2.0;
+  for (let i = 0; i < 4200; i++) {
     const x = rand() * size;
     const y = rand() * size;
-    const g = 96 + Math.floor(rand() * 72);
-    ctx.fillStyle = `rgb(${Math.floor(g * 0.62)},${g},${Math.floor(g * 0.42)})`;
-    ctx.fillRect(x, y, 2, 2);
+    const len = 6 + rand() * 12;
+    const tilt = -0.35 + (rand() - 0.5) * 0.35;
+    const t = rand();
+    ctx.strokeStyle =
+      t < 0.35
+        ? 'rgba(182, 228, 72, 0.55)'
+        : t < 0.7
+          ? 'rgba(42, 118, 36, 0.45)'
+          : 'rgba(124, 196, 54, 0.5)';
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + Math.cos(tilt) * len, y + Math.sin(tilt) * len);
+    ctx.stroke();
+
+    const bv = t < 0.5 ? 175 : 70;
+    bCtx.strokeStyle = `rgb(${bv},${bv},${bv})`;
+    bCtx.beginPath();
+    bCtx.moveTo(x, y);
+    bCtx.lineTo(x + Math.cos(tilt) * len, y + Math.sin(tilt) * len);
+    bCtx.stroke();
   }
 
-  // Subtle colorful wildflower clusters (buttercup yellow, lavender, poppy coral)
-  const flowerColors = ['#f6d55c', '#f28b66', '#b79ced', '#fff8dc'];
-  for (let i = 0; i < 420; i++) {
+  // Crisp Hyrule wildflowers (poppy crimson, buttercup gold, sky blue, white daisy)
+  const flowerColors = ['#ffd938', '#f24b4b', '#4bb8ff', '#fffdf2', '#ff8c42'];
+  for (let i = 0; i < 360; i++) {
+    const fx = rand() * size;
+    const fy = rand() * size;
     ctx.fillStyle = flowerColors[Math.floor(rand() * flowerColors.length)];
-    ctx.fillRect(rand() * size, rand() * size, 2.5, 2.5);
+    ctx.beginPath();
+    ctx.arc(fx, fy, 1.8 + rand() * 1.4, 0, Math.PI * 2);
+    ctx.fill();
   }
 
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(18, 18);
-  tex.anisotropy = maxAniso;
-  return tex;
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(16, 16);
+  map.anisotropy = maxAniso;
+
+  const bumpMap = new THREE.CanvasTexture(cBump);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.repeat.set(16, 16);
+  bumpMap.anisotropy = maxAniso;
+
+  return { map, bumpMap };
 }
 
 function createQuayStoneTexture(maxAniso: number): {
@@ -544,38 +581,44 @@ function createQuayStoneTexture(maxAniso: number): {
   const [cBump, bCtx] = createCanvas(size);
   const rand = makeDeterministicRandom(6129);
 
-  // Warm limestone mortar base
-  ctx.fillStyle = '#5c5850';
+  // Deep ink-slate mortar seams between warm sun-baked Hyrule sandstone blocks
+  ctx.fillStyle = '#323c4e';
   ctx.fillRect(0, 0, size, size);
-  bCtx.fillStyle = '#323232';
+  bCtx.fillStyle = '#282828';
   bCtx.fillRect(0, 0, size, size);
 
-  const rows = 8;
+  const stoneBlocks = ['#e3d1ab', '#d8c296', '#ebdcb9', '#ceb588', '#dcc89e'];
+  const rows = 7;
   const rowH = size / rows;
   for (let r = 0; r < rows; r++) {
     const y = r * rowH;
-    const offset = (r % 2) * 32;
+    const offset = (r % 2) * 36;
     let x = -offset;
     while (x < size) {
-      const w = 50 + Math.floor(rand() * 38);
-      const base = 132 + Math.floor((rand() - 0.5) * 42);
-      const ochre = Math.floor(rand() * 18);
-      ctx.fillStyle = `rgb(${base + ochre},${base + 6},${base - 10})`;
-      ctx.fillRect(x + 2, y + 2, w - 4, rowH - 4);
+      const w = 54 + Math.floor(rand() * 38);
+      ctx.fillStyle = stoneBlocks[Math.floor(rand() * stoneBlocks.length)];
+      ctx.fillRect(x + 3, y + 3, w - 6, rowH - 6);
 
-      const bVal = 155 + Math.floor(rand() * 72);
+      // Subtle sunlit upper bevel & warm lower shadow per stone block for painterly depth
+      ctx.fillStyle = 'rgba(255, 250, 232, 0.32)';
+      ctx.fillRect(x + 3, y + 3, w - 6, 4);
+      ctx.fillStyle = 'rgba(92, 72, 46, 0.22)';
+      ctx.fillRect(x + 3, y + rowH - 8, w - 6, 5);
+
+      const bVal = 172 + Math.floor(rand() * 64);
       bCtx.fillStyle = `rgb(${bVal},${bVal},${bVal})`;
-      bCtx.fillRect(x + 2, y + 2, w - 4, rowH - 4);
+      bCtx.fillRect(x + 3, y + 3, w - 6, rowH - 6);
       x += w;
     }
   }
 
-  // Mossy emerald/slate waterline patina near bottom edge
-  const damp = ctx.createLinearGradient(0, size * 0.58, 0, size);
-  damp.addColorStop(0, 'rgba(34, 62, 46, 0)');
-  damp.addColorStop(1, 'rgba(28, 56, 42, 0.54)');
+  // Lush mossy-emerald & river-teal damp waterline band near bottom edge
+  const damp = ctx.createLinearGradient(0, size * 0.62, 0, size);
+  damp.addColorStop(0, 'rgba(34, 118, 86, 0)');
+  damp.addColorStop(0.65, 'rgba(38, 122, 82, 0.36)');
+  damp.addColorStop(1, 'rgba(26, 98, 92, 0.58)');
   ctx.fillStyle = damp;
-  ctx.fillRect(0, size * 0.58, size, size * 0.42);
+  ctx.fillRect(0, size * 0.62, size, size * 0.38);
 
   const map = new THREE.CanvasTexture(cColor);
   map.colorSpace = THREE.SRGBColorSpace;
@@ -686,18 +729,18 @@ export function createBridgeMaterials(
   concrete.map.repeat.set(2, 2);
   concrete.bumpMap.repeat.set(2, 2);
 
-  // Rich marine cobalt-blue structural steel (matching Reference Image 1!)
-  const blueSteel = createPaintedSteelTextures('#1b63b8', '#0e3a73', '#61a0e6', 1101, maxAniso);
+  // Heroic BotW saturated cobalt-azure structural steel towers
+  const blueSteel = createPaintedSteelTextures('#1f6cd4', '#103b82', '#6cb2ff', 1101, maxAniso);
   trackTex(blueSteel.map);
   trackTex(blueSteel.bumpMap);
 
-  // Vivid sunlit industrial safety-yellow trusses & railings
-  const yellowSteel = createPaintedSteelTextures('#eab318', '#a37107', '#fae078', 2202, maxAniso);
+  // Saturated sunlit marigold-gold trusses & guardrails
+  const yellowSteel = createPaintedSteelTextures('#f7bc14', '#b57905', '#ffe470', 2202, maxAniso);
   trackTex(yellowSteel.map);
   trackTex(yellowSteel.bumpMap);
 
-  // Rich cast-steel burnt-orange sheaves & winch flywheels
-  const orangePulley = createPaintedSteelTextures('#e86d17', '#8f3906', '#ffa45c', 3303, maxAniso);
+  // Vibrant vermilion-tangerine sheaves & winch flywheels
+  const orangePulley = createPaintedSteelTextures('#f25c19', '#a83308', '#ff9c59', 3303, maxAniso);
   trackTex(orangePulley.map);
   trackTex(orangePulley.bumpMap);
 
@@ -710,7 +753,9 @@ export function createBridgeMaterials(
   const clearanceTex = trackTex(createClearanceSignTexture(maxAniso));
   const waterBumpTexture = trackTex(createWaterBumpTexture(maxAniso));
   const contactShadowTex = trackTex(createContactShadowTexture());
-  const grassTex = trackTex(createColorfulMeadowTexture(maxAniso));
+  const grass = createColorfulMeadowTexture(maxAniso);
+  trackTex(grass.map);
+  trackTex(grass.bumpMap);
   const quayStone = createQuayStoneTexture(maxAniso);
   trackTex(quayStone.map);
   trackTex(quayStone.bumpMap);
@@ -754,12 +799,12 @@ export function createBridgeMaterials(
 
   const concreteWetBase = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0x62706b,
+      color: 0x4b8064,
       map: concrete.map,
       bumpMap: concrete.bumpMap,
-      bumpScale: 0.075,
-      roughness: 0.4,
-      metalness: 0.06,
+      bumpScale: 0.06,
+      roughness: 0.48,
+      metalness: 0.04,
     }),
   );
 
@@ -768,9 +813,9 @@ export function createBridgeMaterials(
       color: 0xffffff,
       map: blueSteel.map,
       bumpMap: blueSteel.bumpMap,
-      bumpScale: 0.028,
-      roughness: 0.34,
-      metalness: 0.56,
+      bumpScale: 0.026,
+      roughness: 0.36,
+      metalness: 0.28,
     }),
   );
 
@@ -780,41 +825,41 @@ export function createBridgeMaterials(
       map: yellowSteel.map,
       bumpMap: yellowSteel.bumpMap,
       bumpScale: 0.022,
-      roughness: 0.32,
-      metalness: 0.46,
+      roughness: 0.34,
+      metalness: 0.22,
     }),
   );
 
   const steelDarkCharcoal = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0x262f3a,
+      color: 0x263147,
       roughness: 0.46,
-      metalness: 0.74,
+      metalness: 0.46,
     }),
   );
 
   const steelGalvanized = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0xb2bcc7,
-      roughness: 0.32,
-      metalness: 0.84,
+      color: 0xc2d0e0,
+      roughness: 0.34,
+      metalness: 0.62,
     }),
   );
 
   const steelMachined = trackMat(
     new THREE.MeshPhysicalMaterial({
-      color: 0xd6dde6,
-      roughness: 0.18,
-      metalness: 0.94,
+      color: 0xe3ebf5,
+      roughness: 0.2,
+      metalness: 0.78,
       clearcoat: 0.35,
     }),
   );
 
   const steelBrakeRed = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0xc92a2a,
-      roughness: 0.34,
-      metalness: 0.48,
+      color: 0xe62e36,
+      roughness: 0.32,
+      metalness: 0.32,
     }),
   );
 
@@ -823,9 +868,9 @@ export function createBridgeMaterials(
       color: 0xffffff,
       map: orangePulley.map,
       bumpMap: orangePulley.bumpMap,
-      bumpScale: 0.028,
-      roughness: 0.28,
-      metalness: 0.6,
+      bumpScale: 0.022,
+      roughness: 0.34,
+      metalness: 0.32,
     }),
   );
 
@@ -834,20 +879,20 @@ export function createBridgeMaterials(
       color: 0xffffff,
       map: cableTexture,
       bumpMap: cableTexture,
-      bumpScale: 0.038,
-      roughness: 0.3,
-      metalness: 0.86,
+      bumpScale: 0.032,
+      roughness: 0.34,
+      metalness: 0.65,
     }),
   );
 
   const walkwayPlate = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0xffffff,
+      color: 0xdbe3ed,
       map: checker.map,
       bumpMap: checker.bumpMap,
-      bumpScale: 0.045,
-      roughness: 0.5,
-      metalness: 0.65,
+      bumpScale: 0.035,
+      roughness: 0.52,
+      metalness: 0.35,
     }),
   );
 
@@ -855,8 +900,8 @@ export function createBridgeMaterials(
     new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: barrierTex,
-      roughness: 0.3,
-      metalness: 0.14,
+      roughness: 0.32,
+      metalness: 0.1,
     }),
   );
 
@@ -864,20 +909,20 @@ export function createBridgeMaterials(
     new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: clearanceTex,
-      roughness: 0.35,
-      metalness: 0.2,
+      roughness: 0.36,
+      metalness: 0.14,
     }),
   );
 
   const glassCabin = trackMat(
     new THREE.MeshPhysicalMaterial({
-      color: 0x8fd3f4,
-      roughness: 0.07,
-      metalness: 0.12,
-      transmission: isSoftwareGl ? 0 : 0.72,
+      color: 0x9ce3ff,
+      roughness: 0.08,
+      metalness: 0.1,
+      transmission: isSoftwareGl ? 0 : 0.68,
       transparent: true,
-      opacity: isSoftwareGl ? 0.44 : 1.0,
-      ior: 1.5,
+      opacity: isSoftwareGl ? 0.5 : 1.0,
+      ior: 1.48,
       clearcoat: 1.0,
       depthWrite: false,
     }),
@@ -885,32 +930,130 @@ export function createBridgeMaterials(
 
   const glassVehicle = trackMat(
     new THREE.MeshPhysicalMaterial({
-      color: 0x152536,
-      roughness: 0.07,
-      metalness: 0.24,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.05,
+      color: 0x2d4363,
+      roughness: 0.09,
+      metalness: 0.22,
+      clearcoat: 0.9,
+      clearcoatRoughness: 0.08,
     }),
   );
 
-  // Vibrant sunlit turquoise-cerulean navigable river water
+  // Vibrant Breath-of-the-Wild sunlit river water shader (deep cerulean-turquoise, stylized cel caustics,
+  // sparkling sun glints, animated quay/pier foam, and crystal-clear interior with boundary-only thick mist!)
   const waterSurface = trackMat(
-    new THREE.MeshPhysicalMaterial({
-      color: 0x167494,
-      roughness: 0.13,
-      metalness: 0.16,
-      bumpMap: waterBumpTexture,
-      bumpScale: 0.26,
-      clearcoat: 0.9,
-      clearcoatRoughness: 0.1,
-      envMapIntensity: 1.4,
+    new THREE.ShaderMaterial({
+      fog: false,
+      uniforms: {
+        uTime: { value: 0 },
+        uDeepColor: { value: new THREE.Color(0x0b72b5) },
+        uMidColor: { value: new THREE.Color(0x18bce0) },
+        uCrestColor: { value: new THREE.Color(0x74f5f2) },
+        uFoamColor: { value: new THREE.Color(0xfcffff) },
+        uFogColor: { value: new THREE.Color(0xd9eefb) },
+        uFogNear: { value: 120.0 },
+        uFogFar: { value: 185.0 },
+        uFogWorldXNear: { value: 36.0 },
+        uFogWorldXFar: { value: 53.0 },
+        uFogWorldZNear: { value: 35.0 },
+        uFogWorldZFar: { value: 53.0 },
+      },
+      vertexShader: `
+        uniform float uTime;
+        varying vec3 vWorldPos;
+        varying float vWaveH;
+        varying float vFogDepth;
+
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          float w1 = sin(wp.z * 0.42 - uTime * 2.1 + wp.x * 0.25) * 0.068;
+          float w2 = cos(wp.x * 0.68 + uTime * 1.65 - wp.z * 0.34) * 0.046;
+          float w3 = sin((wp.x + wp.z) * 0.95 - uTime * 2.8) * 0.025;
+          wp.y += w1 + w2 + w3;
+          vWaveH = w1 + w2 + w3;
+          vWorldPos = wp.xyz;
+
+          vec4 mvPos = viewMatrix * wp;
+          vFogDepth = -mvPos.z;
+          gl_Position = projectionMatrix * mvPos;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform vec3 uDeepColor;
+        uniform vec3 uMidColor;
+        uniform vec3 uCrestColor;
+        uniform vec3 uFoamColor;
+        uniform vec3 uFogColor;
+        uniform float uFogNear;
+        uniform float uFogFar;
+        uniform float uFogWorldXNear;
+        uniform float uFogWorldXFar;
+        uniform float uFogWorldZNear;
+        uniform float uFogWorldZFar;
+
+        varying vec3 vWorldPos;
+        varying float vWaveH;
+        varying float vFogDepth;
+
+        void main() {
+          vec2 p = vWorldPos.xz;
+
+          // Multi-layer flowing stylized ripples & Wind-Waker/BotW caustic rings
+          float flowZ = p.y - uTime * 2.5;
+          float r1 = sin(p.x * 1.05 + sin(flowZ * 0.55) * 1.6) * cos(flowZ * 0.82 + p.x * 0.35);
+          float r2 = sin(p.x * 1.9 - flowZ * 1.15 + uTime * 0.8) * sin(flowZ * 1.35 + p.x * 0.9);
+          float ripple = r1 * 0.55 + r2 * 0.45;
+
+          // Jewel cobalt-cerulean center channel brightening into sunlit turquoise shallows
+          float shoreRatio = smoothstep(5.0, 15.2, abs(p.x));
+          vec3 col = mix(uDeepColor, uMidColor, clamp(shoreRatio * 0.78 + (vWaveH * 4.8 + 0.38), 0.0, 1.0));
+
+          // Stylized stepped aqua wave bands (cel-water sheen)
+          float causticBand = smoothstep(0.30, 0.44, ripple);
+          col = mix(col, uCrestColor, causticBand * 0.52);
+
+          // Crisp sunlit white wave glints dancing downstream
+          float sparkle = smoothstep(0.66, 0.74, ripple + vWaveH * 2.3);
+          col = mix(col, uFoamColor, sparkle * 0.78);
+
+          // Animated cartoon shoreline foam lapping gently against both sandstone quay walls (|x| ~ 15.65)
+          float quayDist = max(0.0, 15.65 - abs(p.x));
+          float shoreWave = 0.56 + 0.28 * sin(p.y * 0.9 - uTime * 2.8) + 0.14 * cos(p.y * 2.1 + uTime * 1.9);
+          float shoreFoam = 1.0 - smoothstep(shoreWave - 0.14, shoreWave + 0.14, quayDist);
+          float shoreLine2 = smoothstep(shoreWave + 0.46, shoreWave + 0.62, quayDist) *
+                             (1.0 - smoothstep(shoreWave + 0.62, shoreWave + 0.82, quayDist));
+
+          // Animated foam collar around both concrete bridge piers (center at |x| = 14.0, |z| <= 7.8)
+          vec2 pierDelta = vec2(abs(p.x) - 14.0, p.y);
+          vec2 pierBox = max(abs(pierDelta) - vec2(3.15, 6.4), 0.0);
+          float pierDist = length(pierBox);
+          float pierWave = 0.48 + 0.18 * sin((p.x + p.y) * 1.5 - uTime * 3.1);
+          float pierFoam = 1.0 - smoothstep(pierWave - 0.12, pierWave + 0.12, pierDist);
+
+          float totalFoam = clamp(max(max(shoreFoam, shoreLine2 * 0.58), pierFoam), 0.0, 1.0);
+          col = mix(col, uFoamColor, totalFoam * 0.94);
+
+          // Perimeter-only superellipse thick fog wall (crystal clear 0% fog inside map!)
+          float depthFog = smoothstep(uFogNear, uFogFar, vFogDepth);
+          float nx = abs(vWorldPos.x) / max(1.0, uFogWorldXFar);
+          float nz = abs(vWorldPos.z) / max(1.0, uFogWorldZFar);
+          float edgeMetric = pow(pow(nx, 4.0) + pow(nz, 4.0), 0.25);
+          float innerRatio = min(uFogWorldXNear / max(1.0, uFogWorldXFar), uFogWorldZNear / max(1.0, uFogWorldZFar));
+          float boundaryFog = pow(smoothstep(innerRatio, 0.98, edgeMetric), 0.85);
+          float fogFactor = clamp(max(depthFog, boundaryFog), 0.0, 1.0);
+
+          gl_FragColor = vec4(mix(col, uFogColor, fogFactor), 1.0);
+        }
+      `,
     }),
   );
 
   const grassTerrain = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      map: grassTex,
+      map: grass.map,
+      bumpMap: grass.bumpMap,
+      bumpScale: 0.08,
       roughness: 0.9,
       metalness: 0.02,
     }),

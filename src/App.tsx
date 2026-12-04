@@ -40,7 +40,7 @@ export default function App() {
 
   return (
     <main
-      className="relative w-screen h-screen overflow-hidden bg-[#dbeaf4]"
+      className="relative w-screen h-screen overflow-hidden bg-[#d9eefb]"
       data-camera={cameraMode}
       data-phase={telemetry.phase}
     >
