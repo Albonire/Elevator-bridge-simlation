@@ -1,0 +1,6 @@
+{
+  "name": "Puente Elevadizo 3D",
+  "description": "Simulación 3D interactiva de un puente elevadizo de doble hoja con control manual táctil, física realista del mecanismo de poleas y cabrestante, tráfico vehicular, clima dinámico y cámara en primera persona.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
