@@ -25,6 +25,9 @@ export interface BridgeMaterialLibrary {
   timberWood: THREE.MeshStandardMaterial;
   terracottaRoof: THREE.MeshStandardMaterial;
   containerBump: THREE.CanvasTexture;
+  foliageMap: THREE.CanvasTexture;
+  barkMap: THREE.CanvasTexture;
+  cargoBoxMap: THREE.CanvasTexture;
   contactShadowMat: THREE.MeshBasicMaterial;
   cableTexture: THREE.CanvasTexture;
   waterBumpTexture: THREE.CanvasTexture;
@@ -692,6 +695,153 @@ function createCorrugatedBumpTexture(maxAniso: number): THREE.CanvasTexture {
   return tex;
 }
 
+/** Painterly Breath-of-the-Wild dappled leaf cluster texture (neutral bright so instanceColor multiplies vividly) */
+function createFoliageTexture(maxAniso: number): THREE.CanvasTexture {
+  const size = 256;
+  const [canvas, ctx] = createCanvas(size);
+  const rand = makeDeterministicRandom(7331);
+
+  ctx.fillStyle = '#cfd8ce';
+  ctx.fillRect(0, 0, size, size);
+
+  // Soft shaded under-canopy leaf recesses (seamless tileable wrap)
+  for (let i = 0; i < 240; i++) {
+    const cx = rand() * size;
+    const cy = rand() * size;
+    const rx = 7 + rand() * 14;
+    const ry = 5 + rand() * 10;
+    const rot = rand() * Math.PI;
+    const shade = 166 + Math.floor(rand() * 28);
+    ctx.fillStyle = `rgb(${shade - 6},${shade + 2},${shade - 2})`;
+    for (const ox of [-size, 0, size]) {
+      for (const oy of [-size, 0, size]) {
+        if (cx + ox < -24 || cx + ox > size + 24 || cy + oy < -24 || cy + oy > size + 24) continue;
+        ctx.save();
+        ctx.translate(cx + ox, cy + oy);
+        ctx.rotate(rot);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+  }
+
+  // Crisp sunlit BotW painterly leaf brush tufts
+  for (let i = 0; i < 360; i++) {
+    const cx = rand() * size;
+    const cy = rand() * size;
+    const rx = 5 + rand() * 11;
+    const ry = 3.5 + rand() * 7;
+    const rot = rand() * Math.PI;
+    const bright = 218 + Math.floor(rand() * 37);
+    ctx.fillStyle = `rgb(${bright},${Math.min(255, bright + 3)},${Math.max(200, bright - 6)})`;
+    for (const ox of [-size, 0, size]) {
+      for (const oy of [-size, 0, size]) {
+        if (cx + ox < -20 || cx + ox > size + 20 || cy + oy < -20 || cy + oy > size + 20) continue;
+        ctx.save();
+        ctx.translate(cx + ox, cy + oy);
+        ctx.rotate(rot);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 2);
+  tex.anisotropy = maxAniso;
+  return tex;
+}
+
+/** Stylized warm-cedar furrowed tree bark texture */
+function createBarkTexture(maxAniso: number): THREE.CanvasTexture {
+  const size = 256;
+  const [canvas, ctx] = createCanvas(size);
+  const rand = makeDeterministicRandom(8421);
+
+  ctx.fillStyle = '#744c2d';
+  ctx.fillRect(0, 0, size, size);
+
+  // Vertical painterly bark ridges
+  for (let x = 0; x < size; x += 6) {
+    const w = 3 + rand() * 4;
+    const light = rand() > 0.45;
+    ctx.fillStyle = light ? '#8a5d3b' : '#59361e';
+    ctx.fillRect(x, 0, w, size);
+  }
+
+  // Organic vertical fissures and knots
+  for (let i = 0; i < 90; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const h = 18 + rand() * 64;
+    ctx.fillStyle = i % 3 === 0 ? 'rgba(155, 112, 74, 0.42)' : 'rgba(56, 30, 14, 0.55)';
+    ctx.fillRect(x, y, 2 + rand() * 3, h);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 1);
+  tex.anisotropy = maxAniso;
+  return tex;
+}
+
+/** Crisp aluminum-framed corrugated commercial truck cargo box texture */
+function createCargoBoxTexture(maxAniso: number): THREE.CanvasTexture {
+  const [canvas, ctx] = createCanvas(256, 128);
+
+  // Clean warm-ivory painted aluminum body
+  const grad = ctx.createLinearGradient(0, 0, 0, 128);
+  grad.addColorStop(0, '#ffffff');
+  grad.addColorStop(0.55, '#f7f4ec');
+  grad.addColorStop(1, '#e6e1d6');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 256, 128);
+
+  // Fine vertical corrugated panel ribs
+  for (let x = 10; x < 246; x += 8) {
+    ctx.fillStyle = 'rgba(148, 160, 178, 0.16)';
+    ctx.fillRect(x, 12, 2, 104);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+    ctx.fillRect(x + 2, 12, 1.5, 104);
+  }
+
+  // Brushed aluminum perimeter extrusion rails
+  ctx.fillStyle = '#c8d2de';
+  ctx.fillRect(0, 0, 256, 10);
+  ctx.fillRect(0, 118, 256, 10);
+  ctx.fillRect(0, 0, 9, 128);
+  ctx.fillRect(247, 0, 9, 128);
+
+  // Subtle corner rivet dots & top clearance marker dots
+  ctx.fillStyle = '#8b99ab';
+  for (let x = 14; x < 250; x += 24) {
+    ctx.fillRect(x, 4, 2, 2);
+    ctx.fillRect(x, 122, 2, 2);
+  }
+
+  // Amber side clearance markers along lower rub-rail
+  ctx.fillStyle = '#f59e0b';
+  ctx.fillRect(16, 120, 10, 4);
+  ctx.fillRect(123, 120, 10, 4);
+  ctx.fillRect(230, 120, 10, 4);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.anisotropy = maxAniso;
+  return tex;
+}
+
 export function createBridgeMaterials(
   renderer: THREE.WebGLRenderer,
   isSoftwareGl: boolean,
@@ -763,6 +913,9 @@ export function createBridgeMaterials(
   trackTex(cobble.map);
   trackTex(cobble.bumpMap);
   const containerBump = trackTex(createCorrugatedBumpTexture(maxAniso));
+  const foliageMap = trackTex(createFoliageTexture(maxAniso));
+  const barkMap = trackTex(createBarkTexture(maxAniso));
+  const cargoBoxMap = trackTex(createCargoBoxTexture(maxAniso));
 
   const asphaltRoad = trackMat(
     new THREE.MeshStandardMaterial({
@@ -996,39 +1149,47 @@ export function createBridgeMaterials(
         void main() {
           vec2 p = vWorldPos.xz;
 
-          // Multi-layer flowing stylized ripples & Wind-Waker/BotW caustic rings
-          float flowZ = p.y - uTime * 2.5;
-          float r1 = sin(p.x * 1.05 + sin(flowZ * 0.55) * 1.6) * cos(flowZ * 0.82 + p.x * 0.35);
-          float r2 = sin(p.x * 1.9 - flowZ * 1.15 + uTime * 0.8) * sin(flowZ * 1.35 + p.x * 0.9);
-          float ripple = r1 * 0.55 + r2 * 0.45;
+          // Flowing downstream river current streaks (elongated along Z so water reads like a real river, never polka dots)
+          float flowZ = p.y - uTime * 2.65;
+          float warpX = p.x + sin(flowZ * 0.34 + p.x * 0.28) * 0.95;
+          float warpZ = flowZ + cos(p.x * 0.45 - uTime * 0.7) * 0.75;
 
-          // Jewel cobalt-cerulean center channel brightening into sunlit turquoise shallows
-          float shoreRatio = smoothstep(5.0, 15.2, abs(p.x));
-          vec3 col = mix(uDeepColor, uMidColor, clamp(shoreRatio * 0.78 + (vWaveH * 4.8 + 0.38), 0.0, 1.0));
+          // Interlocking Breath-of-the-Wild / Wind-Waker caustic filigree ribbons
+          float waveA = sin(warpX * 1.15 + warpZ * 0.42) + cos(warpX * 0.55 - warpZ * 0.68);
+          float waveB = sin(warpX * 1.65 - warpZ * 0.52 + uTime * 0.65) + cos(warpX * 0.92 + warpZ * 0.85);
+          float causticFiligree = 1.0 - smoothstep(0.0, 0.24, abs(waveA + waveB * 0.55));
 
-          // Stylized stepped aqua wave bands (cel-water sheen)
-          float causticBand = smoothstep(0.30, 0.44, ripple);
-          col = mix(col, uCrestColor, causticBand * 0.52);
+          // Sleek longitudinal current sheen bands
+          float currentBand = sin(warpX * 0.95 + sin(warpZ * 0.25) * 1.4) * 0.5 + 0.5;
+          float currentStreak = smoothstep(0.58, 0.84, currentBand * (0.65 + 0.35 * sin(warpZ * 0.38)));
 
-          // Crisp sunlit white wave glints dancing downstream
-          float sparkle = smoothstep(0.66, 0.74, ripple + vWaveH * 2.3);
-          col = mix(col, uFoamColor, sparkle * 0.78);
+          // Jewel cobalt-cerulean center channel brightening into sunlit turquoise shallows near both sandstone quays
+          float shoreRatio = smoothstep(4.2, 15.1, abs(p.x));
+          vec3 col = mix(uDeepColor, uMidColor, clamp(shoreRatio * 0.82 + (vWaveH * 4.2 + 0.32), 0.0, 1.0));
 
-          // Animated cartoon shoreline foam lapping gently against both sandstone quay walls (|x| ~ 15.65)
+          // Soft aqua current sheen + delicate cel-shaded caustic web
+          col = mix(col, uCrestColor, currentStreak * 0.24 + causticFiligree * 0.42);
+
+          // Crisp sunlit specular glints dancing along flowing ridges
+          float glintSignal = causticFiligree * smoothstep(0.018, 0.095, vWaveH) * (0.55 + 0.45 * sin(warpZ * 1.45 - uTime * 2.2));
+          float sparkle = smoothstep(0.46, 0.64, glintSignal);
+          col = mix(col, uFoamColor, sparkle * 0.82);
+
+          // Animated stylized shoreline foam lapping gently against both sandstone quay walls (|x| ~ 15.65)
           float quayDist = max(0.0, 15.65 - abs(p.x));
-          float shoreWave = 0.56 + 0.28 * sin(p.y * 0.9 - uTime * 2.8) + 0.14 * cos(p.y * 2.1 + uTime * 1.9);
-          float shoreFoam = 1.0 - smoothstep(shoreWave - 0.14, shoreWave + 0.14, quayDist);
-          float shoreLine2 = smoothstep(shoreWave + 0.46, shoreWave + 0.62, quayDist) *
-                             (1.0 - smoothstep(shoreWave + 0.62, shoreWave + 0.82, quayDist));
+          float shoreWave = 0.52 + 0.26 * sin(p.y * 0.85 - uTime * 2.7) + 0.14 * cos(p.y * 1.95 + uTime * 1.8);
+          float shoreFoam = 1.0 - smoothstep(shoreWave - 0.12, shoreWave + 0.12, quayDist);
+          float shoreLine2 = smoothstep(shoreWave + 0.42, shoreWave + 0.56, quayDist) *
+                             (1.0 - smoothstep(shoreWave + 0.56, shoreWave + 0.74, quayDist));
 
           // Animated foam collar around both concrete bridge piers (center at |x| = 14.0, |z| <= 7.8)
           vec2 pierDelta = vec2(abs(p.x) - 14.0, p.y);
           vec2 pierBox = max(abs(pierDelta) - vec2(3.15, 6.4), 0.0);
           float pierDist = length(pierBox);
-          float pierWave = 0.48 + 0.18 * sin((p.x + p.y) * 1.5 - uTime * 3.1);
-          float pierFoam = 1.0 - smoothstep(pierWave - 0.12, pierWave + 0.12, pierDist);
+          float pierWave = 0.45 + 0.16 * sin((p.x + p.y) * 1.45 - uTime * 3.0);
+          float pierFoam = 1.0 - smoothstep(pierWave - 0.11, pierWave + 0.11, pierDist);
 
-          float totalFoam = clamp(max(max(shoreFoam, shoreLine2 * 0.58), pierFoam), 0.0, 1.0);
+          float totalFoam = clamp(max(max(shoreFoam, shoreLine2 * 0.52), pierFoam), 0.0, 1.0);
           col = mix(col, uFoamColor, totalFoam * 0.94);
 
           // Perimeter-only superellipse thick fog wall (strict GLSL ES safe, zero pow(0) UB)
@@ -1134,6 +1295,9 @@ export function createBridgeMaterials(
     timberWood,
     terracottaRoof,
     containerBump,
+    foliageMap,
+    barkMap,
+    cargoBoxMap,
     contactShadowMat,
     cableTexture,
     waterBumpTexture,

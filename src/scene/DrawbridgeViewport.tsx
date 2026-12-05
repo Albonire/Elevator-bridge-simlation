@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
   applyFirstPersonLookDelta,
   createInitialFirstPersonState,
@@ -41,22 +40,32 @@ export interface DrawbridgeViewportProps {
 const ORBIT_PRESET_POS = new THREE.Vector3(-26.5, 16.2, 30.5);
 const ORBIT_PRESET_TARGET = new THREE.Vector3(0, 7.2, 0);
 
+// Pulled-back portrait framing so both bridge towers & river channel fit cleanly on vertical phone screens
+const ORBIT_PORTRAIT_POS = new THREE.Vector3(-35.5, 21.2, 41.5);
+const ORBIT_PORTRAIT_TARGET = new THREE.Vector3(0, 6.4, 0);
+
 // Close-up framing of the West portal tower winch, meshing gears, brake disc, vertical & diagonal cables, and top grooved sheave
 const MECHANISM_PRESET_POS = new THREE.Vector3(-21.2, 11.2, 13.5);
 const MECHANISM_PRESET_TARGET = new THREE.Vector3(-12.8, 9.4, 3.9);
 
-function detectSoftwareWebGL(): boolean {
+function isPortraitViewport(w: number, h: number): boolean {
+  return w / Math.max(1, h) < 0.85;
+}
+
+function getOrbitPreset(w: number, h: number): { pos: THREE.Vector3; target: THREE.Vector3 } {
+  return isPortraitViewport(w, h)
+    ? { pos: ORBIT_PORTRAIT_POS, target: ORBIT_PORTRAIT_TARGET }
+    : { pos: ORBIT_PRESET_POS, target: ORBIT_PRESET_TARGET };
+}
+
+function detectSoftwareWebGLFromContext(gl: WebGLRenderingContext | WebGL2RenderingContext): boolean {
   try {
-    const probe = document.createElement('canvas');
-    const gl = probe.getContext('webgl2') || probe.getContext('webgl');
-    if (!gl) return true;
     const ext = gl.getExtension('WEBGL_debug_renderer_info');
     const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
     const gpu = String(gl.getParameter(param) || '');
-    gl.getExtension('WEBGL_lose_context')?.loseContext();
     return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
   } catch {
-    return true;
+    return false;
   }
 }
 
@@ -103,11 +112,14 @@ export function DrawbridgeViewport({
     const prev = cameraModeRef.current;
     cameraModeRef.current = cameraMode;
     if (prev !== cameraMode) {
+      const w = mountRef.current?.clientWidth || window.innerWidth;
+      const h = mountRef.current?.clientHeight || window.innerHeight;
       if (cameraMode === 'orbit') {
+        const preset = getOrbitPreset(w, h);
         cameraTransitionRef.current = {
           active: true,
-          desiredPos: ORBIT_PRESET_POS.clone(),
-          desiredTarget: ORBIT_PRESET_TARGET.clone(),
+          desiredPos: preset.pos.clone(),
+          desiredTarget: preset.target.clone(),
         };
       } else if (cameraMode === 'mechanism') {
         cameraTransitionRef.current = {
@@ -125,12 +137,10 @@ export function DrawbridgeViewport({
     const container = mountRef.current;
     if (!container) return;
 
-    const isSoftwareGl = detectSoftwareWebGL();
-
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({
-        antialias: !isSoftwareGl,
+        antialias: true,
         powerPreference: 'high-performance',
       });
     } catch {
@@ -145,14 +155,18 @@ export function DrawbridgeViewport({
       }
     }
 
+    // Inspect the single active WebGL context directly (no throwaway probe canvas / loseContext)
+    const isSoftwareGl = detectSoftwareWebGLFromContext(renderer.getContext());
+
+    const initW = Math.max(1, container.clientWidth || window.innerWidth);
+    const initH = Math.max(1, container.clientHeight || window.innerHeight);
+    const initPortrait = isPortraitViewport(initW, initH);
+
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.04;
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.5));
-    renderer.setSize(
-      container.clientWidth || window.innerWidth,
-      container.clientHeight || window.innerHeight,
-    );
+    renderer.setSize(initW, initH);
     renderer.shadowMap.enabled = !isSoftwareGl;
     renderer.shadowMap.type = THREE.PCFShadowMap;
 
@@ -163,44 +177,24 @@ export function DrawbridgeViewport({
     canvas.style.touchAction = 'none';
     container.appendChild(canvas);
 
-    const onContextLost = (e: Event) => {
-      e.preventDefault();
-      setContextLost(true);
-    };
-    const onContextRestored = () => {
-      setContextLost(false);
-    };
-    canvas.addEventListener('webglcontextlost', onContextLost);
-    canvas.addEventListener('webglcontextrestored', onContextRestored);
-
     const scene = new THREE.Scene();
 
-    // Studio PBR Environment Map with safe fallback for restricted/older GPU drivers
-    let envRT: THREE.WebGLRenderTarget | null = null;
-    try {
-      const pmremGenerator = new THREE.PMREMGenerator(renderer);
-      envRT = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
-      scene.environment = envRT.texture;
-      pmremGenerator.dispose();
-    } catch {
-      envRT = null;
-    }
-
+    const initialPreset = getOrbitPreset(initW, initH);
     const camera = new THREE.PerspectiveCamera(
-      46,
-      (container.clientWidth || window.innerWidth) / (container.clientHeight || window.innerHeight),
+      initPortrait ? 52 : 46,
+      initW / initH,
       0.15,
       240,
     );
-    camera.position.copy(ORBIT_PRESET_POS);
+    camera.position.copy(initialPreset.pos);
 
     const controls = new OrbitControls(camera, canvas);
-    controls.target.copy(ORBIT_PRESET_TARGET);
+    controls.target.copy(initialPreset.target);
     controls.enableDamping = !isSoftwareGl;
     controls.dampingFactor = 0.065;
     controls.maxPolarAngle = Math.PI * 0.485;
     controls.minDistance = 5.0;
-    controls.maxDistance = 56;
+    controls.maxDistance = initPortrait ? 68 : 56;
     controls.update();
 
     const onOrbitStart = () => {
@@ -224,18 +218,22 @@ export function DrawbridgeViewport({
 
     const world = buildWorldEnsemble(scene, renderer, materials, simState.vehicles, isSoftwareGl);
     scene.add(world.environmentGroup);
-    world.updateTreesLod(camera.position, true);
+    world.forceReuploadInstancedBuffers(camera.position);
 
     const audioEngine = new BridgeAudioEngine();
     audioEngineRef.current = audioEngine;
 
-    if (!isSoftwareGl) {
-      try {
-        renderer.compile(scene, camera);
-      } catch {
-        // Fallback: allow lazy shader compilation on first frame
-      }
-    }
+    const onContextLost = (e: Event) => {
+      e.preventDefault();
+      setContextLost(true);
+    };
+    const onContextRestored = () => {
+      setContextLost(false);
+      lastFrameMs = performance.now();
+      world.forceReuploadInstancedBuffers(camera.position);
+    };
+    canvas.addEventListener('webglcontextlost', onContextLost);
+    canvas.addEventListener('webglcontextrestored', onContextRestored);
 
     const keys: Record<string, boolean> = {};
     const onKeyDown = (e: KeyboardEvent) => {
@@ -280,14 +278,41 @@ export function DrawbridgeViewport({
     canvas.addEventListener('pointerup', onPointerUp);
     canvas.addEventListener('pointercancel', onPointerUp);
 
+    let lastPortrait = initPortrait;
     const onResize = () => {
-      const w = container.clientWidth || window.innerWidth;
-      const h = container.clientHeight || window.innerHeight;
+      const w = Math.max(1, container.clientWidth || window.innerWidth);
+      const h = Math.max(1, container.clientHeight || window.innerHeight);
+      const portrait = isPortraitViewport(w, h);
+      camera.fov = portrait ? 52 : 46;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
+      controls.maxDistance = portrait ? 68 : 56;
       renderer.setSize(w, h);
+
+      if (portrait !== lastPortrait) {
+        lastPortrait = portrait;
+        if (cameraModeRef.current === 'orbit') {
+          const preset = getOrbitPreset(w, h);
+          camera.position.copy(preset.pos);
+          controls.target.copy(preset.target);
+          controls.update();
+        }
+      }
+      world.forceReuploadInstancedBuffers(camera.position);
     };
     window.addEventListener('resize', onResize);
+
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => onResize()) : null;
+    resizeObserver?.observe(container);
+
+    const onVisibilityChange = () => {
+      if (!document.hidden) {
+        lastFrameMs = performance.now();
+        world.forceReuploadInstancedBuffers(camera.position);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     const _fpLookTarget = new THREE.Vector3();
     const _fpGoalPos = new THREE.Vector3();
@@ -325,6 +350,16 @@ export function DrawbridgeViewport({
 
     function tick() {
       if (disposed) return;
+
+      if (document.hidden) {
+        lastFrameMs = performance.now();
+        if (isSoftwareGl) {
+          frameId = window.setTimeout(tick, 250);
+        } else {
+          frameId = window.requestAnimationFrame(tick);
+        }
+        return;
+      }
 
       const nowMs = performance.now();
       const frameElapsed = Math.min(0.35, Math.max(0.004, (nowMs - lastFrameMs) / 1000));
@@ -448,6 +483,8 @@ export function DrawbridgeViewport({
       window.cancelAnimationFrame(frameId);
       window.clearTimeout(frameId);
       window.removeEventListener('resize', onResize);
+      resizeObserver?.disconnect();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       canvas.removeEventListener('pointerdown', onPointerDown);
@@ -462,7 +499,6 @@ export function DrawbridgeViewport({
       audioEngineRef.current = null;
       world.dispose();
       materials.dispose();
-      envRT?.dispose();
       renderer.dispose();
       if (canvas.parentElement === container) {
         container.removeChild(canvas);

@@ -511,6 +511,24 @@ function buildRiverPier(side: -1 | 1, mats: BridgeMaterialLibrary): THREE.Group 
   cap.receiveShadow = true;
   group.add(cap);
 
+  // Recessed stone cornice molding & vertical pier pilaster ribs (elaborate masonry silhouette)
+  const corniceBand = new THREE.Mesh(
+    new THREE.BoxGeometry(5.96, 0.22, 11.88),
+    mats.concretePier,
+  );
+  corniceBand.position.set(pierCenterX, 4.3, 0);
+  group.add(corniceBand);
+
+  const pilasterGeo = new THREE.BoxGeometry(5.84, 3.1, 0.62);
+  const pilasterInst = new THREE.InstancedMesh(pilasterGeo, mats.concretePier, 4);
+  const pilM = new THREE.Matrix4();
+  [-4.2, -1.45, 1.45, 4.2].forEach((pz, idx) => {
+    pilM.makeTranslation(pierCenterX, 2.75, pz);
+    pilasterInst.setMatrixAt(idx, pilM);
+  });
+  pilasterInst.instanceMatrix.needsUpdate = true;
+  group.add(pilasterInst);
+
   // Rubberized elastomeric bumper pads & steel trunnion bearings
   for (const zSign of [-1, 1] as const) {
     const pedestal = new THREE.Mesh(
@@ -804,6 +822,32 @@ function buildPortalTowerAndWinches(
   crosshead.receiveShadow = true;
   group.add(crosshead);
 
+  // Stepped architectural steel crown cornice & marigold accent trim atop portal crosshead
+  const crownCap = new THREE.Mesh(
+    new THREE.BoxGeometry(1.06, 0.18, crossheadSpan + 0.34),
+    mats.steelTowerBlue,
+  );
+  crownCap.position.set(towerX, towerTopY + 0.54, 0);
+  crownCap.castShadow = true;
+  group.add(crownCap);
+
+  const crownAccent = new THREE.Mesh(
+    new THREE.BoxGeometry(0.96, 0.1, crossheadSpan + 0.16),
+    mats.steelTrussYellow,
+  );
+  crownAccent.position.set(towerX, towerTopY + 0.42, 0);
+  group.add(crownAccent);
+
+  // Ornamental tower column capitals atop each vertical leg
+  for (const zSign of [-1, 1] as const) {
+    const finialBase = new THREE.Mesh(
+      new THREE.BoxGeometry(1.18, 0.24, 1.18),
+      mats.steelTowerBlue,
+    );
+    finialBase.position.set(towerX, towerTopY + 0.68, zSign * CABLE_Z);
+    group.add(finialBase);
+  }
+
   // Clearance sign board facing approaching traffic on the portal crosshead
   const signMesh = new THREE.Mesh(
     new THREE.BoxGeometry(0.08, 0.74, 3.2),
@@ -925,13 +969,28 @@ function buildApproachAndTrafficControls(
   road.receiveShadow = true;
   group.add(road);
 
-  // Stop-line bar painted before barrier gate
+  // Steel hinge transition armor plate across the abutment joint
+  const transitionPlate = new THREE.Mesh(
+    new THREE.BoxGeometry(0.56, 0.05, 6.45),
+    mats.steelGalvanized,
+  );
+  transitionPlate.position.set(side * (HALF_SPAN + 0.34), DECK_Y + 0.008, 0);
+  group.add(transitionPlate);
+
+  // Stop-line bar + painted amber pre-gate caution bar before barrier gate
   const stopLine = new THREE.Mesh(
     new THREE.PlaneGeometry(0.45, 3.0).rotateX(-Math.PI / 2),
     new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.75 }),
   );
   stopLine.position.set(side * (BARRIER_X + 1.85), DECK_Y + 0.025, side === -1 ? 1.85 : -1.85);
   group.add(stopLine);
+
+  const cautionBar = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.24, 2.85).rotateX(-Math.PI / 2),
+    mats.steelTrussYellow,
+  );
+  cautionBar.position.set(side * (BARRIER_X + 2.55), DECK_Y + 0.024, side === -1 ? 1.85 : -1.85);
+  group.add(cautionBar);
 
   // Raised pedestrian sidewalks + yellow curbs (clean non-overlapping edge)
   const swGeo = new THREE.BoxGeometry(approachLen, 0.16, 1.32);

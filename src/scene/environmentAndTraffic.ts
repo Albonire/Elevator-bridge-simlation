@@ -41,6 +41,7 @@ export interface WorldEnsemble {
   environmentGroup: THREE.Group;
   updateVehicles: (vehicles: VehicleState[], cameraPos: THREE.Vector3) => void;
   updateTreesLod: (cameraPos: THREE.Vector3, force?: boolean) => void;
+  forceReuploadInstancedBuffers: (cameraPos: THREE.Vector3) => void;
   updateBoat: (boat: BoatState, elapsed: number) => void;
   updateWater: (elapsed: number) => void;
   getLodStats: () => LodStatsSnapshot;
@@ -181,11 +182,12 @@ function createSharedVehicleAssets(mats: BridgeMaterialLibrary): SharedVehicleAs
     metalness: 0.16,
   });
   const cargoBoxMat = new THREE.MeshStandardMaterial({
-    color: 0xfffaf2,
+    color: 0xffffff,
+    map: mats.cargoBoxMap,
     bumpMap: mats.containerBump,
-    bumpScale: 0.025,
-    roughness: 0.44,
-    metalness: 0.12,
+    bumpScale: 0.022,
+    roughness: 0.42,
+    metalness: 0.14,
   });
 
   const makeHighWheelGeos = (r: number, w: number) => ({
@@ -1041,11 +1043,11 @@ export function buildWorldEnsemble(
   );
   renderer.toneMappingExposure = 1.04;
 
-  // 2. Vibrant Sun-Drenched Hyrule Daylight Lighting
-  const hemiLight = new THREE.HemisphereLight(0x8fd0ff, 0x4d9938, 1.08);
+  // 2. Vibrant Sun-Drenched Hyrule Daylight Lighting (balanced cleanly without PMREM RoomEnvironment)
+  const hemiLight = new THREE.HemisphereLight(0x9ed8ff, 0x56a33e, 1.24);
   scene.add(hemiLight);
 
-  const sunLight = new THREE.DirectionalLight(0xfff3d4, 2.65);
+  const sunLight = new THREE.DirectionalLight(0xfff4d6, 2.75);
   sunLight.position.set(42, 52, 32);
   if (!isSoftwareGl) {
     sunLight.castShadow = true;
@@ -1062,7 +1064,7 @@ export function buildWorldEnsemble(
   }
   scene.add(sunLight);
 
-  const riverBounce = new THREE.DirectionalLight(0x5cd8f5, 0.68);
+  const riverBounce = new THREE.DirectionalLight(0x63defa, 0.8);
   riverBounce.position.set(-34, 18, -28);
   scene.add(riverBounce);
 
@@ -1101,6 +1103,34 @@ export function buildWorldEnsemble(
   }
   environmentGroup.add(quayGroup);
 
+  // Instanced cast-iron nautical mooring bollards along both sandstone quay copings (2 draw calls total!)
+  const bollardZs: number[] = [];
+  for (let z = -42; z <= 42; z += 12) {
+    if (Math.abs(z) < 8.5) continue; // Keep clear of bridge piers & approaches
+    bollardZs.push(z);
+  }
+  const bollardCount = bollardZs.length * 2;
+  const bollardPostGeo = new THREE.CylinderGeometry(0.19, 0.25, 0.62, 10);
+  const bollardCapGeo = new THREE.CylinderGeometry(0.28, 0.24, 0.14, 10);
+  const bollardPosts = new THREE.InstancedMesh(bollardPostGeo, mats.steelDarkCharcoal, bollardCount);
+  const bollardCaps = new THREE.InstancedMesh(bollardCapGeo, mats.pulleyOrange, bollardCount);
+  const bMat4 = new THREE.Matrix4();
+  let bSlot = 0;
+  for (const side of [-1, 1] as const) {
+    for (const z of bollardZs) {
+      bMat4.makeTranslation(side * 16.05, bankTopY + 0.48, z);
+      bollardPosts.setMatrixAt(bSlot, bMat4);
+      bMat4.makeTranslation(side * 16.05, bankTopY + 0.82, z);
+      bollardCaps.setMatrixAt(bSlot, bMat4);
+      bSlot++;
+    }
+  }
+  bollardPosts.instanceMatrix.needsUpdate = true;
+  bollardCaps.instanceMatrix.needsUpdate = true;
+  bollardPosts.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, bankTopY + 1, 0), 90);
+  bollardCaps.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, bankTopY + 1, 0), 90);
+  environmentGroup.add(bollardPosts, bollardCaps);
+
   // 5. Dynamic 3-Tier InstancedMesh Tree LOD Manager (Lush BotW Pines, Meadow Trees, Amber & Cherry Blossoms)
   const rand = makeDeterministicRandom(9207);
   const coniferPalette = [0x1c6e38, 0x268540, 0x185c36, 0x2f9946, 0x207a42];
@@ -1131,23 +1161,72 @@ export function buildWorldEnsemble(
   const maxConifers = treeRecords.filter((t) => t.kind === 'conifer').length;
   const maxBroadleaf = treeRecords.length - maxConifers;
 
-  const barkMat = new THREE.MeshStandardMaterial({ color: 0x6b4426, roughness: 0.9 });
+  const barkMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: mats.barkMap,
+    roughness: 0.9,
+    metalness: 0.02,
+  });
   const coniferLeafMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    roughness: 0.84,
+    map: mats.foliageMap,
+    roughness: 0.82,
     metalness: 0.02,
   });
   const broadleafMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    roughness: 0.8,
+    map: mats.foliageMap,
+    roughness: 0.78,
     metalness: 0.02,
   });
 
-  // Conifer LOD 0 (High: trunk + 3 sculpted tiers)
-  const c0Trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.34, 2.5, 6), barkMat, maxConifers);
-  const c0Tier1 = new THREE.InstancedMesh(new THREE.ConeGeometry(2.05, 3.1, 8), coniferLeafMat, maxConifers);
-  const c0Tier2 = new THREE.InstancedMesh(new THREE.ConeGeometry(1.58, 2.7, 8), coniferLeafMat, maxConifers);
-  const c0Tier3 = new THREE.InstancedMesh(new THREE.ConeGeometry(1.05, 2.2, 7), coniferLeafMat, maxConifers);
+  // Organically sculpt broadleaf crown spheres & scalloped conifer skirts (zero extra draw calls!)
+  const sculptBroadleafGeo = (radius: number, detail: number, seed: number): THREE.BufferGeometry => {
+    const geo = new THREE.IcosahedronGeometry(radius, detail);
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const y = pos.getY(i);
+      const z = pos.getZ(i);
+      const len = Math.hypot(x, y, z) || 1;
+      const nx = x / len;
+      const ny = y / len;
+      const nz = z / len;
+      const puff =
+        1.0 +
+        0.13 * Math.sin(nx * 4.2 + seed) * Math.cos(nz * 4.0 - seed * 0.7) +
+        0.08 * Math.sin(ny * 5.0 + nx * 3.1);
+      // Slightly flatten canopy underside for authentic BotW painted tree volume
+      const yScale = ny < -0.15 ? 0.84 : 1.04;
+      pos.setXYZ(i, x * puff, y * puff * yScale, z * puff);
+    }
+    geo.computeVertexNormals();
+    return geo;
+  };
+
+  const sculptPineConeGeo = (radius: number, height: number, radialSegs: number): THREE.BufferGeometry => {
+    const geo = new THREE.ConeGeometry(radius, height, radialSegs, 2);
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const y = pos.getY(i);
+      const z = pos.getZ(i);
+      if (y < -height * 0.35) {
+        const ang = Math.atan2(z, x);
+        const flare = 1.0 + 0.1 * Math.cos(ang * (radialSegs * 0.5));
+        const droop = -0.14 * Math.abs(Math.sin(ang * (radialSegs * 0.5)));
+        pos.setXYZ(i, x * flare, y + droop, z * flare);
+      }
+    }
+    geo.computeVertexNormals();
+    return geo;
+  };
+
+  // Conifer LOD 0 (High: furrowed trunk + 3 scalloped BotW pine tiers)
+  const c0Trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.35, 2.5, 6), barkMat, maxConifers);
+  const c0Tier1 = new THREE.InstancedMesh(sculptPineConeGeo(2.12, 3.15, 8), coniferLeafMat, maxConifers);
+  const c0Tier2 = new THREE.InstancedMesh(sculptPineConeGeo(1.62, 2.75, 8), coniferLeafMat, maxConifers);
+  const c0Tier3 = new THREE.InstancedMesh(sculptPineConeGeo(1.08, 2.25, 7), coniferLeafMat, maxConifers);
 
   // Conifer LOD 1 (Medium: trunk + 1 clean 6-sided cone — 65% fewer triangles)
   const c1Trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.32, 2.4, 5), barkMat, maxConifers);
@@ -1156,32 +1235,62 @@ export function buildWorldEnsemble(
   // Conifer LOD 2 (Low Silhouette in mist: 1 single 5-sided cone, no trunk)
   const c2Cone = new THREE.InstancedMesh(new THREE.ConeGeometry(1.95, 6.2, 5), coniferLeafMat, maxConifers);
 
-  // Broadleaf LOD 0 (High: trunk + 3 detail-1 icosahedra crowns)
-  const b0Trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.2, 0.36, 3.1, 6), barkMat, maxBroadleaf);
-  const b0CrownA = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1.85, 1), broadleafMat, maxBroadleaf);
-  const b0CrownB = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1.42, 1), broadleafMat, maxBroadleaf);
-  const b0CrownC = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1.36, 1), broadleafMat, maxBroadleaf);
+  // Broadleaf LOD 0 (High: trunk + 4 sculpted painterly asymmetric canopy clusters)
+  const b0Trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.2, 0.38, 3.1, 6), barkMat, maxBroadleaf);
+  const b0CrownA = new THREE.InstancedMesh(sculptBroadleafGeo(1.88, 1, 1.3), broadleafMat, maxBroadleaf);
+  const b0CrownB = new THREE.InstancedMesh(sculptBroadleafGeo(1.46, 1, 2.7), broadleafMat, maxBroadleaf);
+  const b0CrownC = new THREE.InstancedMesh(sculptBroadleafGeo(1.38, 1, 4.1), broadleafMat, maxBroadleaf);
+  const b0CrownD = new THREE.InstancedMesh(sculptBroadleafGeo(1.18, 1, 5.5), broadleafMat, maxBroadleaf);
 
-  // Broadleaf LOD 1 (Medium: trunk + 1 smooth rounded icosahedron detail=1 — 67% fewer crown tris, organic silhouette)
+  // Broadleaf LOD 1 (Medium: trunk + 1 sculpted rounded canopy — 70% fewer crown tris, organic silhouette)
   const b1Trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.2, 0.34, 3.0, 5), barkMat, maxBroadleaf);
-  const b1Crown = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(2.25, 1), broadleafMat, maxBroadleaf);
+  const b1Crown = new THREE.InstancedMesh(sculptBroadleafGeo(2.26, 1, 3.2), broadleafMat, maxBroadleaf);
 
-  // Broadleaf LOD 2 (Low Silhouette in mist: grounded 4-sided trunk + rounded dodecahedron crown — never floats like a diamond!)
+  // Broadleaf LOD 2 (Low Silhouette in mist: grounded 4-sided trunk + rounded dodecahedron crown)
   const b2Trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.22, 0.34, 3.0, 4), barkMat, maxBroadleaf);
   const b2Crown = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(2.2, 0), broadleafMat, maxBroadleaf);
 
-  const allTreeMeshes = [
-    c0Trunk, c0Tier1, c0Tier2, c0Tier3,
-    c1Trunk, c1Cone,
-    c2Cone,
-    b0Trunk, b0CrownA, b0CrownB, b0CrownC,
-    b1Trunk, b1Crown,
-    b2Trunk, b2Crown,
+  const treeMeshSpecs: Array<{ mesh: THREE.InstancedMesh; hasColor: boolean; max: number }> = [
+    { mesh: c0Trunk, hasColor: false, max: maxConifers },
+    { mesh: c0Tier1, hasColor: true, max: maxConifers },
+    { mesh: c0Tier2, hasColor: true, max: maxConifers },
+    { mesh: c0Tier3, hasColor: true, max: maxConifers },
+    { mesh: c1Trunk, hasColor: false, max: maxConifers },
+    { mesh: c1Cone, hasColor: true, max: maxConifers },
+    { mesh: c2Cone, hasColor: true, max: maxConifers },
+    { mesh: b0Trunk, hasColor: false, max: maxBroadleaf },
+    { mesh: b0CrownA, hasColor: true, max: maxBroadleaf },
+    { mesh: b0CrownB, hasColor: true, max: maxBroadleaf },
+    { mesh: b0CrownC, hasColor: true, max: maxBroadleaf },
+    { mesh: b0CrownD, hasColor: true, max: maxBroadleaf },
+    { mesh: b1Trunk, hasColor: false, max: maxBroadleaf },
+    { mesh: b1Crown, hasColor: true, max: maxBroadleaf },
+    { mesh: b2Trunk, hasColor: false, max: maxBroadleaf },
+    { mesh: b2Crown, hasColor: true, max: maxBroadleaf },
   ];
-  for (const m of allTreeMeshes) {
-    m.frustumCulled = false;
-    m.count = 0;
-    environmentGroup.add(m);
+
+  // CRITICAL Chrome/ANGLE bulletproofing:
+  // Pre-allocate EVERY instanceMatrix & instanceColor slot upfront so instanceColor is NEVER null
+  // on any LOD bucket sharing coniferLeafMat/broadleafMat (prevents intermittent missing trees in Chrome!).
+  const initIdentity = new THREE.Matrix4();
+  const initWhite = new THREE.Color(0xffffff);
+  const treeWorldBounds = new THREE.Sphere(new THREE.Vector3(0, bankTopY + 4, 0), 130);
+  for (const spec of treeMeshSpecs) {
+    const { mesh, hasColor, max } = spec;
+    for (let i = 0; i < max; i++) {
+      mesh.setMatrixAt(i, initIdentity);
+      if (hasColor) {
+        mesh.setColorAt(i, initWhite);
+      }
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) {
+      mesh.instanceColor.needsUpdate = true;
+    }
+    mesh.boundingSphere = treeWorldBounds;
+    mesh.frustumCulled = false;
+    mesh.count = 0;
+    environmentGroup.add(mesh);
   }
 
   // 6. 3-Tier LOD Vehicles with Shared Geometries/Materials
@@ -1311,6 +1420,7 @@ export function buildWorldEnsemble(
             { mesh: b0CrownA, dx: 0, dy: 4.5, dz: 0, sx: 1.05, sy: 0.92, sz: 1.05, hShift: -0.02, lBoost: 0.08 },
             { mesh: b0CrownB, dx: 1.12, dy: 3.9, dz: 0.6, sx: 1.0, sy: 0.88, sz: 0.95, hShift: 0.0, lBoost: 0.0 },
             { mesh: b0CrownC, dx: -1.08, dy: 4.05, dz: -0.52, sx: 0.95, sy: 0.9, sz: 1.0, hShift: 0.02, lBoost: -0.07 },
+            { mesh: b0CrownD, dx: -0.25, dy: 5.45, dz: 0.42, sx: 0.92, sy: 0.86, sz: 0.92, hShift: -0.025, lBoost: 0.13 },
           ];
           for (const c of clusters) {
             const rx = c.dx * cosR - c.dz * sinR;
@@ -1373,10 +1483,23 @@ export function buildWorldEnsemble(
     syncCount(b0CrownA, b0Idx);
     syncCount(b0CrownB, b0Idx);
     syncCount(b0CrownC, b0Idx);
+    syncCount(b0CrownD, b0Idx);
     syncCount(b1Trunk, b1Idx, false);
     syncCount(b1Crown, b1Idx);
     syncCount(b2Trunk, b2Idx, false);
     syncCount(b2Crown, b2Idx);
+  };
+
+  const forceReuploadInstancedBuffers = (cameraPos: THREE.Vector3) => {
+    updateTreesLod(cameraPos, true);
+    for (const spec of treeMeshSpecs) {
+      spec.mesh.instanceMatrix.needsUpdate = true;
+      if (spec.mesh.instanceColor) {
+        spec.mesh.instanceColor.needsUpdate = true;
+      }
+    }
+    bollardPosts.instanceMatrix.needsUpdate = true;
+    bollardCaps.instanceMatrix.needsUpdate = true;
   };
 
   const updateVehicles = (vehicles: VehicleState[], cameraPos: THREE.Vector3) => {
@@ -1537,6 +1660,7 @@ export function buildWorldEnsemble(
     environmentGroup,
     updateVehicles,
     updateTreesLod,
+    forceReuploadInstancedBuffers,
     updateBoat,
     updateWater,
     getLodStats,
