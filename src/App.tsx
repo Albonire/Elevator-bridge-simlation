@@ -15,6 +15,7 @@ export default function App() {
     elasticStretchMm: 6.1,
     phase: 'closed',
     barrierProgress: 0,
+    boatInterlockActive: false,
     eventLog: [],
   });
 

@@ -9,6 +9,7 @@ import {
   Cog,
   Compass,
   Footprints,
+  Ship,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -135,6 +136,24 @@ export function MinimalHud({
                 <ArrowRight className="h-4 w-4" />
               </button>
             </div>
+          </div>
+        )}
+
+        {/* Maritime Safety Interlock Notice (appears only while closing is paused for passing ship) */}
+        {telemetry.boatInterlockActive && (
+          <div
+            role="status"
+            aria-live="polite"
+            data-testid="maritime-interlock-alert"
+            className="pointer-events-none mb-1.5 inline-flex items-center gap-1.5 border border-[#b45309]/45 px-2.5 py-1 text-[11px] font-semibold tracking-[0.02em] text-[#78350f] shadow-sm max-w-[calc(100vw-1rem)]"
+            style={{
+              backgroundColor: 'rgba(254, 243, 199, 0.96)',
+              borderRadius: '3px',
+            }}
+          >
+            <Ship className="h-3.5 w-3.5 text-[#c84619] shrink-0" aria-hidden="true" />
+            <span className="hidden sm:inline">Enclavamiento fluvial · </span>
+            <span>Esperando paso del barco</span>
           </div>
         )}
 

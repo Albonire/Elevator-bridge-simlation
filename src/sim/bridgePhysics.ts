@@ -69,6 +69,10 @@ export const BRIDGE_CONFIG = {
   ROAD_EXTENT_X: 68.0,
   /** Minimum opening angle (rad) before river ship clears the span */
   BOAT_CLEAR_ANGLE_RAD: (46 * Math.PI) / 180,
+  /** Minimum safe holding angle (rad) while a ship is actively crossing under the span */
+  BOAT_HOLD_CLEARANCE_RAD: (50 * Math.PI) / 180,
+  /** Channel half-length (m) under the bridge protected by the maritime closing interlock */
+  BOAT_CHANNEL_LOCK_Z: 18.0,
 } as const;
 
 export interface Vec2 {
@@ -145,6 +149,8 @@ export interface BridgeSimulationState {
   barrierProgress: number;
   warningClock: number;
   warningActive: boolean;
+  /** True when closing is actively paused because the cargo ship is crossing under the span */
+  boatInterlockActive: boolean;
   phase: BridgePhase;
   westCable: CableKinematics;
   eastCable: CableKinematics;
@@ -158,6 +164,7 @@ export interface BridgeSimulationState {
   lastLoggedPhase: BridgePhase;
   lastBoatWaiting: boolean;
   lastBoatTransiting: boolean;
+  lastBoatInterlockActive: boolean;
   lastHighTensionTime: number;
   lastCrossingLogTime: number;
   vehiclesCrossedCount: number;
@@ -424,6 +431,7 @@ export function createInitialSimulationState(): BridgeSimulationState {
     barrierProgress: 0,
     warningClock: 0,
     warningActive: false,
+    boatInterlockActive: false,
     phase: 'closed',
     westCable: computeCableKinematics(0, -1, 0, 0, CLOSED_WEST_CABLE_LENGTH),
     eastCable: computeCableKinematics(0, 1, 0, 0, CLOSED_EAST_CABLE_LENGTH),
@@ -441,6 +449,7 @@ export function createInitialSimulationState(): BridgeSimulationState {
     lastLoggedPhase: 'closed',
     lastBoatWaiting: false,
     lastBoatTransiting: false,
+    lastBoatInterlockActive: false,
     lastHighTensionTime: -10,
     lastCrossingLogTime: 0,
     vehiclesCrossedCount: 0,
@@ -497,12 +506,27 @@ export function stepBridgeSimulation(
     state.warningClock = 0;
   }
 
+  const boatUnderSpan = Math.abs(state.boat.z) < BRIDGE_CONFIG.BOAT_CHANNEL_LOCK_Z;
+  const maritimeHoldNeeded =
+    boatUnderSpan &&
+    state.angleRad >= BRIDGE_CONFIG.BOAT_CLEAR_ANGLE_RAD - 0.14 &&
+    targetAngle < Math.max(state.angleRad - 0.004, BRIDGE_CONFIG.BOAT_HOLD_CLEARANCE_RAD);
+
+  state.boatInterlockActive = maritimeHoldNeeded;
+
   const canLift =
     state.angleRad > 0.015 || (state.barrierProgress >= 0.65 && !vehiclesOnSpan);
 
   let effectiveTargetAngle = targetAngle;
   if (!canLift && targetAngle > 0.001) {
     effectiveTargetAngle = 0;
+  }
+  if (maritimeHoldNeeded) {
+    const safeHoldAngle = Math.min(
+      BRIDGE_CONFIG.MAX_ANGLE_RAD,
+      Math.max(state.angleRad, BRIDGE_CONFIG.BOAT_HOLD_CLEARANCE_RAD),
+    );
+    effectiveTargetAngle = Math.max(effectiveTargetAngle, safeHoldAngle);
   }
 
   const angleError = effectiveTargetAngle - state.angleRad;
@@ -660,8 +684,16 @@ function emitOperationalEvents(state: BridgeSimulationState): void {
   if (isTransiting && !state.lastBoatTransiting) {
     pushTrafficEvent(state, 'Vessel transiting center channel', 'info');
   }
+  if (state.boatInterlockActive && !state.lastBoatInterlockActive) {
+    pushTrafficEvent(
+      state,
+      'Safety interlock: holding span until vessel clears channel',
+      'alert',
+    );
+  }
   state.lastBoatWaiting = state.boat.waiting;
   state.lastBoatTransiting = isTransiting;
+  state.lastBoatInterlockActive = state.boatInterlockActive;
 
   // 4. Periodic live roadway flow update while bridge is closed and vehicles actively cross
   if (
@@ -764,7 +796,7 @@ function stepBoat(state: BridgeSimulationState, dt: number): void {
   const holdZ = 22.0;
   const channelExtent = 86.0;
 
-  let desiredSpeed = boat.cruiseSpeed;
+  let desiredSpeed = state.boatInterlockActive ? boat.cruiseSpeed * 1.38 : boat.cruiseSpeed;
   boat.waiting = false;
 
   if (!spanClear) {

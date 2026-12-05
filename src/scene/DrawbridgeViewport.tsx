@@ -26,6 +26,7 @@ export interface TelemetrySnapshot {
   elasticStretchMm: number;
   phase: BridgePhase;
   barrierProgress: number;
+  boatInterlockActive: boolean;
   eventLog: TrafficEventEntry[];
 }
 
@@ -438,6 +439,7 @@ export function DrawbridgeViewport({
         Math.abs(simState.angularVelocity),
         simState.warningActive,
         simState.warningClock,
+        simState.boatInterlockActive,
       );
 
       // 5. Render scene
@@ -456,6 +458,8 @@ export function DrawbridgeViewport({
           lod: world.getLodStats(),
           fpYaw: Number(fpState.yaw.toFixed(4)),
           fpPos: [Number(fpState.x.toFixed(2)), Number(fpState.z.toFixed(2))],
+          boatZ: Number(simState.boat.z.toFixed(2)),
+          boatInterlockActive: simState.boatInterlockActive,
         };
         const angleDeg = (simState.angleRad * 180) / Math.PI;
         onTelemetryRef.current({
@@ -465,6 +469,7 @@ export function DrawbridgeViewport({
           elasticStretchMm: Number(simState.westCable.elasticStretchMm.toFixed(1)),
           phase: simState.phase,
           barrierProgress: simState.barrierProgress,
+          boatInterlockActive: simState.boatInterlockActive,
           eventLog: simState.eventLog.slice(0, 8),
         });
       }

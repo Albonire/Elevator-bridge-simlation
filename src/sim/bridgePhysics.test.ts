@@ -129,6 +129,43 @@ test('river freighter waits outside closed span, logs holding event, and transit
   assert.ok(state.eventLog.some((e) => /Vessel transiting/i.test(e.message)));
 });
 
+test('maritime closing interlock holds leaves safely open while ship crosses under span, then closes once clear', () => {
+  const state = createInitialSimulationState();
+  // Open bridge fully and place ship directly under the center channel
+  state.targetOpen = 1;
+  state.angleRad = BRIDGE_CONFIG.MAX_ANGLE_RAD;
+  state.barrierProgress = 1;
+  state.boat.z = 0;
+  state.boat.direction = 1;
+  state.boat.speed = 4.0;
+
+  // Operator commands immediate closing while ship is underneath
+  state.targetOpen = 0;
+  for (let i = 0; i < 60; i++) {
+    stepBridgeSimulation(state, 0.025);
+    if (Math.abs(state.boat.z) < BRIDGE_CONFIG.BOAT_CHANNEL_LOCK_Z) {
+      assert.equal(state.boatInterlockActive, true, 'Interlock must stay active while ship is under span');
+      assert.ok(
+        state.angleRad >= BRIDGE_CONFIG.BOAT_HOLD_CLEARANCE_RAD - 0.01,
+        'Bridge leaves must never descend onto the passing cargo ship',
+      );
+    }
+  }
+  assert.ok(
+    state.eventLog.some((e) => /Safety interlock: holding span/i.test(e.message)),
+    'Interlock activation must be logged',
+  );
+
+  // Advance until ship fully clears the channel and bridge automatically finishes closing
+  for (let i = 0; i < 420; i++) {
+    stepBridgeSimulation(state, 0.025);
+  }
+  assert.ok(state.boat.z >= BRIDGE_CONFIG.BOAT_CHANNEL_LOCK_Z);
+  assert.equal(state.boatInterlockActive, false);
+  assert.ok(state.angleRad < 0.01, 'Bridge must automatically finish closing after ship clears');
+  assert.equal(state.phase, 'closed');
+});
+
 test('first-person observer stays within walkable bounds and cannot walk onto raised leaves', () => {
   const fp = createInitialFirstPersonState();
   const raisedAngle = (45 * Math.PI) / 180;

@@ -12,6 +12,7 @@ export class BridgeAudioEngine {
   private winchGain: GainNode | null = null;
   private enabled = false;
   private lastBellStep = -1;
+  private lastInterlockAlertStep = -1;
 
   public isEnabled(): boolean {
     return this.enabled;
@@ -102,7 +103,12 @@ export class BridgeAudioEngine {
     noiseSource.start();
   }
 
-  public update(angularSpeedAbs: number, warningActive: boolean, warningClock: number): void {
+  public update(
+    angularSpeedAbs: number,
+    warningActive: boolean,
+    warningClock: number,
+    boatInterlockActive = false,
+  ): void {
     if (!this.enabled || !this.ctx || !this.winchGain || !this.winchOsc1 || !this.winchOsc2) {
       return;
     }
@@ -114,6 +120,16 @@ export class BridgeAudioEngine {
     this.winchOsc1.frequency.setTargetAtTime(56 + speedNorm * 46, now, 0.08);
     this.winchOsc2.frequency.setTargetAtTime(195 + speedNorm * 160, now, 0.08);
 
+    if (boatInterlockActive) {
+      const alertStep = Math.floor(warningClock / 2.2);
+      if (alertStep !== this.lastInterlockAlertStep) {
+        this.lastInterlockAlertStep = alertStep;
+        this.playMaritimeInterlockTone();
+      }
+    } else {
+      this.lastInterlockAlertStep = -1;
+    }
+
     if (warningActive && (angularSpeedAbs > 0.01 || warningClock < 3.0)) {
       const bellStep = Math.floor(warningClock / 1.15);
       if (bellStep !== this.lastBellStep) {
@@ -122,6 +138,29 @@ export class BridgeAudioEngine {
       }
     } else {
       this.lastBellStep = -1;
+    }
+  }
+
+  private playMaritimeInterlockTone(): void {
+    if (!this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+
+    // Gentle low maritime horn + high safety chirp so operator hears closing is paused for ship
+    for (const [offset, freq, dur] of [
+      [0, 185, 0.24],
+      [0.28, 185, 0.24],
+    ] as const) {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, now + offset);
+      gain.gain.setValueAtTime(0.001, now + offset);
+      gain.gain.exponentialRampToValueAtTime(0.14, now + offset + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + offset + dur);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(now + offset);
+      osc.stop(now + offset + dur + 0.02);
     }
   }
 
